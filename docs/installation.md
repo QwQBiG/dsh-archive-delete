@@ -49,11 +49,25 @@ Sizes use the logical length of each file. The overall total counts verified dup
 
 ## Updates
 
-If you use **v0.0.1**, enter the v0.0.8 URL above in **Plugins → Add plugin**. The manager replaces the existing installation. After that, you can upgrade through the version row.
-
-The version row at the bottom of the management dialog is also available in plugin details. It has **Check**, **Review update** and **Details**. The plugin checks GitHub daily. Manual checks must be at least one minute apart. After a failure, it waits at least one hour before retrying, or longer if GitHub requires it.
+The plugin checks GitHub daily while DSH is running. To check manually, select **Check** in plugin details or at the bottom of the management dialog.
 
 Choose **Review update**, read the release notes, then **Confirm upgrade**. The plugin verifies the package and asks DSH's manager to replace it in the current profile. If the installed version differs from the running version, fully quit and reopen DSH to load it.
+
+If GitHub times out, is unreachable or limits requests, open **Details** to see when you can check again. After a connection error, you can check manually one minute after the last check. Automatic checks resume after at least an hour. A rate limit also applies to manual checks until the time shown.
+
+### Update through npm
+
+1. Look up a newer published version that supports your DSH Desktop version. [Versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)
+2. Enter that version number in **Details** and follow the download link to save its `.tgz` file.
+3. In the same profile, open **Plugins → Add plugin** and paste the file’s full path. You can also copy the download link’s address into **Add plugin**. After installation, check the running version in plugin details.
+
+On an older plugin that lacks the npm download field, you can paste the tarball URL directly into **Add plugin**. This URL upgrades v0.0.7 to v0.0.8 on the DSH Desktop versions listed above.
+
+```text
+https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.8.tgz
+```
+
+### Installation status
 
 An interrupted or failed attempt can appear below the current check result. The notice clears once a newer plugin version is installed and running. When a new release is available, use **Review update**.
 
@@ -154,7 +168,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.8.tgz.sha256
 | `ERR_PNPM_IGNORED_BUILDS` | Check which package requests a script; this Release package is precompiled |
 | `duplicated mapping key` | Repair duplicate/malformed `allowBuilds` keys in the profile's `pnpm-workspace.yaml`; quote keys containing `:` |
 | Internal Node wrapper reports `exec: : not found` | Use the Desktop manager or a real Node 24+ executable for development/Doctor |
-| GitHub check fails or is limited | Check the runtime's network/proxy environment and retry after the displayed wait |
+| GitHub check fails or is rate-limited | See **Details** for the retry time, or add a compatible npm tarball as described in [Updates](#updates) |
 | Package verification fails | Check again and review the current release |
 | Installed and running versions differ | Fully quit and reopen DSH |
 | Damaged-record notice or failed transition | Keep the diagnostic and use [operation recovery](operations.md) |

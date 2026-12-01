@@ -4,7 +4,7 @@ import { link, lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promi
 import { dirname, join } from 'node:path';
 import { ArchiveError } from './contracts.js';
 import { assertPrivateDirectory, readBoundedJson, syncDirectory } from './filesystem.js';
-import type { UpdateCandidate, UpdateInstallation, UpdateOverview } from './update-contracts.js';
+import { isNewerVersion, MANUAL_CHECK_INTERVAL_MS, STABLE_PLUGIN_VERSION, type UpdateCandidate, type UpdateInstallation, type UpdateOverview } from './update-contracts.js';
 import type { UpdateHost } from './update-host-types.js';
 import type { ReleaseCheck, UpdateSource } from './update-source-types.js';
 import { UpdateRateLimitError } from './update-source-types.js';
@@ -12,24 +12,11 @@ import { UpdateRateLimitError } from './update-source-types.js';
 const DAY = 24 * 60 * 60_000;
 const RETRY = 60 * 60_000;
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i;
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const bounded = (value: unknown, maximum: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= maximum && !value.includes('\0');
 const errorCode = (error: unknown): string => error instanceof ArchiveError && /^update-[a-z-]+$/.test(error.code) ? error.code : 'update-failed';
-function isNewerVersion(version: string, previous: string): boolean {
-  const current = VERSION.exec(version);
-  const saved = VERSION.exec(previous);
-  if (!current || !saved) return false;
-  for (let part = 1; part <= 3; part++) {
-    const left = current[part]!;
-    const right = saved[part]!;
-    if (left.length !== right.length) return left.length > right.length;
-    if (left !== right) return left > right;
-  }
-  return false;
-}
 function candidate(value: unknown): value is UpdateCandidate {
-  return record(value) && bounded(value.id, 512) && typeof value.version === 'string' && VERSION.test(value.version)
+  return record(value) && bounded(value.id, 512) && typeof value.version === 'string' && STABLE_PLUGIN_VERSION.test(value.version)
     && bounded(value.requiredDshVersion, 100) && bounded(value.publishedAt, 100)
     && value.releaseUrl === `https://github.com/QwQBiG/dsh-archive-delete/releases/tag/v${value.version}`
     && typeof value.notes === 'string' && value.notes.length <= 64_000
@@ -38,7 +25,7 @@ function candidate(value: unknown): value is UpdateCandidate {
 interface SavedInstallation extends UpdateInstallation { candidateId: string; startedAt: number }
 function savedInstallation(value: unknown): SavedInstallation {
   if (!record(value) || typeof value.requestId !== 'string' || !UUID.test(value.requestId) || !bounded(value.candidateId, 512)
-    || typeof value.version !== 'string' || !VERSION.test(value.version)
+    || typeof value.version !== 'string' || !STABLE_PLUGIN_VERSION.test(value.version)
     || typeof value.startedAt !== 'number' || !Number.isSafeInteger(value.startedAt) || value.startedAt < 0
     || typeof value.status !== 'string' || !['installing', 'installed', 'restart-required', 'failed', 'interrupted', 'unknown'].includes(value.status)
     || (value.code !== undefined && (typeof value.code !== 'string' || value.code.length > 1000 || value.code.includes('\0'))))
@@ -118,7 +105,7 @@ class UpdateStore {
     await syncDirectory(this.area());
   }
   async package(version: string, digest: string, bytes: Uint8Array): Promise<string> {
-    if (!VERSION.test(version) || !/^[a-f\d]{64}$/.test(digest) || bytes.length > 16 * 1024 * 1024
+    if (!STABLE_PLUGIN_VERSION.test(version) || !/^[a-f\d]{64}$/.test(digest) || bytes.length > 16 * 1024 * 1024
       || createHash('sha256').update(bytes).digest('hex') !== digest) throw new ArchiveError('update-integrity', 'The release package failed its checksum.');
     await assertPrivateDirectory(this.root); await assertPrivateDirectory(this.area()); await assertPrivateDirectory(this.packages());
     const target = join(this.packages(), `${version}-${digest}.tgz`);
@@ -234,7 +221,7 @@ export class UpdateService {
     // A live clock correction invalidates an observation from the future, but
     // must not shorten a server-provided retry deadline.
     const due = !this.cache || now >= this.cache.nextCheckAt || (now < this.cache.checkedAt && !rateLimited);
-    const manual = force && !rateLimited && (!this.cache || now - this.cache.checkedAt >= 60_000);
+    const manual = force && !rateLimited && (!this.cache || now - this.cache.checkedAt >= MANUAL_CHECK_INTERVAL_MS);
     if (!this.checkPromise && (due || manual)) {
       const abort = new AbortController(); this.checkAbort = abort;
       const checking = (async () => {

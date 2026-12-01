@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gunzip } from 'node:zlib';
 import { ArchiveError, PACKAGE_NAME } from './contracts.js';
-import type { ReleaseUpdateMetadata, UpdateCandidate } from './update-contracts.js';
+import { stableVersionParts, type ReleaseUpdateMetadata, type UpdateCandidate } from './update-contracts.js';
 import type { PinnedUpdate, ReleaseCheck, UpdateSource } from './update-source-types.js';
 import { UpdateRateLimitError } from './update-source-types.js';
 
@@ -9,7 +9,6 @@ const REPOSITORY = 'QwQBiG/dsh-archive-delete';
 const API = `https://api.github.com/repos/${REPOSITORY}/releases`;
 const WEB = `https://github.com/${REPOSITORY}/releases`;
 const MAX = { releasesBytes: 1024 * 1024, metadataBytes: 32 * 1024, assetBytes: 16 * 1024 * 1024, expandedBytes: 64 * 1024 * 1024, tarEntries: 4096 };
-const STABLE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const PEERS = new Set(['@deepseek-ai/cordis', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-home-paths', '@deepseek-ai/node-addon-system', 'react']);
 type Limits = typeof MAX;
@@ -26,10 +25,6 @@ const packageInvalid = () => error('update-package-invalid', 'The release is not
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (value: Record<string, unknown>, names: string[]) => Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
 const integer = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
-function stable(value: unknown): number[] | undefined {
-  if (typeof value !== 'string' || value.length > 64 || !STABLE.test(value)) return;
-  const parts = value.split('.').map(Number); return parts.every(Number.isSafeInteger) ? parts : undefined;
-}
 function exactVersion(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 100 && SEMVER.test(value)
     && value.split(/[-+]/, 1)[0]!.split('.').every(part => Number.isSafeInteger(Number(part)));
@@ -45,7 +40,7 @@ export function supportedPackageDshVersions(manifest: unknown): string[] {
   return versions;
 }
 function compare(left: string, right: string): number {
-  const a = stable(left)!; const b = stable(right)!;
+  const a = stableVersionParts(left)!; const b = stableVersionParts(right)!;
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]! ? 1 : -1;
   return 0;
 }
@@ -55,7 +50,7 @@ function json(bytes: Uint8Array): unknown {
 function release(value: unknown): Release | undefined {
   if (!object(value) || value.draft !== false || value.prerelease !== false || typeof value.tag_name !== 'string') return;
   const version = value.tag_name.replace(/^v/, '');
-  if (!stable(version)) return;
+  if (!stableVersionParts(version)) return;
   if (value.tag_name !== `v${version}`) throw invalid();
   if (!integer(value.id) || typeof value.published_at !== 'string' || value.published_at.length > 40
     || !Number.isFinite(Date.parse(value.published_at)) || value.html_url !== `${WEB}/tag/${value.tag_name}`
@@ -80,7 +75,7 @@ function samePin(left: PinnedUpdate, right: PinnedUpdate): boolean {
 
 /** Fixed public repository only. This source never accepts browser URLs, tokens or paths. */
 export function createGithubUpdateSource(options: GithubUpdateSourceOptions): UpdateSource {
-  if (!stable(options.currentVersion)) throw new TypeError('The current plugin version must be stable SemVer.');
+  if (!stableVersionParts(options.currentVersion)) throw new TypeError('The current plugin version must be stable SemVer.');
   if (!exactVersion(options.hostVersion)) throw new TypeError('The host version must be exact SemVer.');
   const limits = { ...MAX };
   for (const name of Object.keys(MAX) as (keyof Limits)[]) if (options.limits?.[name] !== undefined) {
@@ -239,7 +234,7 @@ function text(header: Buffer, start: number, length: number): string {
 }
 interface PackageCompatibility { dshEngine: string; supportedDshVersions: string[] }
 async function validatePackage(bytes: Uint8Array, version: string, hostVersion: string, limits: Limits): Promise<PackageCompatibility> {
-  if (!stable(version) || !SEMVER.test(hostVersion) || !bytes.byteLength || bytes.byteLength > limits.assetBytes) throw packageInvalid();
+  if (!stableVersionParts(version) || !SEMVER.test(hostVersion) || !bytes.byteLength || bytes.byteLength > limits.assetBytes) throw packageInvalid();
   let tar: Buffer;
   try { tar = await new Promise<Buffer>((resolve, reject) => gunzip(bytes, { maxOutputLength: limits.expandedBytes }, (caught, value) => caught ? reject(caught) : resolve(value))); }
   catch { throw packageInvalid(); }
