@@ -819,7 +819,7 @@ class NativeAdapter implements DshAdapter {
     const records = this.registry!.requireState().workspaceIds.map((id) => this.registry!.requireTable().get(id)).filter((record): record is WorkspaceRecord => record !== undefined);
     const accounts = new Map<string, WorkspaceRecord>();
     for (const record of records) for (const id of record.sessionIds) if (!accounts.has(id)) accounts.set(id, record);
-    const childrenByParent = this.descendantIndex(snapshots);
+    const childrenByParent = this.childrenByParent(snapshots);
     return snapshots.filter(({ header }) => archived.has(header.id) && header.origin !== 'subagent').map(({ header, sizeBytes }) => {
       const children = this.descendants(header.id, childrenByParent, false);
       const workspace = accounts.get(header.id);
@@ -827,10 +827,9 @@ class NativeAdapter implements DshAdapter {
         sizeBytes: (sizeBytes ?? 0) + children.reduce((sum, child) => sum + (child.sizeBytes ?? 0), 0), descendantCount: children.length };
     });
   }
-  /** Only explicit subagent ancestry is owned; a fork's parent pointer is not ownership. */
-  private descendantIndex(snapshots: Snapshot[]): Map<string, Snapshot[]> {
+  private childrenByParent(snapshots: Snapshot[]): Map<string, Snapshot[]> {
     const index = new Map<string, Snapshot[]>();
-    for (const snapshot of snapshots) if (snapshot.header.origin === 'subagent' && typeof snapshot.header.parentSession === 'string') {
+    for (const snapshot of snapshots) if (typeof snapshot.header.parentSession === 'string') {
       const children = index.get(snapshot.header.parentSession) ?? [];
       children.push(snapshot); index.set(snapshot.header.parentSession, children);
     }
@@ -842,6 +841,8 @@ class NativeAdapter implements DshAdapter {
     const pending = [...index.get(id) ?? []].reverse();
     while (pending.length) {
       const snapshot = pending.pop()!;
+      // A fork's parent pointer is not ownership. Only visit explicit subagent branches.
+      if (snapshot.header.origin !== 'subagent') continue;
       if (visited.has(snapshot.header.id)) {
         if (strict) throw new ArchiveError('ambiguous-lineage', 'Cyclic subagent ownership prevents safe cleanup.');
         continue;
@@ -852,34 +853,38 @@ class NativeAdapter implements DshAdapter {
     return result;
   }
   async inspect(sessionId: string): Promise<SessionGroup> {
+    const inspect = await this.preparePreviewInspection();
+    return inspect(sessionId);
+  }
+  async preparePreviewInspection(): Promise<DshAdapter['inspect']> {
     await this.requireSupported();
     const { snapshots, protectedIds, unidentified } = await this.catalog();
-    if (unidentified || protectedIds.has(sessionId)) throw new ArchiveError('invalid-session', 'Damaged session identity or ancestry prevents safe cleanup of this group. Repair the host inventory before continuing.');
-    const root = snapshots.find(({ header }) => header.id === sessionId);
-    if (!root) throw new ArchiveError('session-missing', 'The session no longer exists.');
-    if (root.header.origin === 'subagent') throw new ArchiveError('subagent-target', 'Move the parent conversation instead of an individual subagent.');
-    const selected = [root, ...this.descendants(sessionId, this.descendantIndex(snapshots))];
-    const byId = new Map(snapshots.map((snapshot) => [snapshot.header.id, snapshot.header]));
-    for (const snapshot of selected) {
-      const ancestry = new Set<string>();
-      let header: Header | undefined = snapshot.header;
-      while (header) {
-        if (ancestry.has(header.id)) throw new ArchiveError('ambiguous-lineage', 'Cyclic session ancestry prevents safe cleanup.');
-        ancestry.add(header.id);
-        header = typeof header.parentSession === 'string' ? byId.get(header.parentSession) : undefined;
-      }
-    }
-    const ids = new Set(selected.map(({ header }) => header.id));
-    for (const snapshot of snapshots) {
-      if (!ids.has(snapshot.header.id) && typeof snapshot.header.parentSession === 'string' && ids.has(snapshot.header.parentSession)) {
-        if (snapshot.header.origin !== undefined || snapshot.header.isSeeded !== true || snapshot.formatStatus !== 'current') {
-          throw new ArchiveError('dependent-session', 'A legacy or ambiguous descendant may still depend on this conversation. Restore or migrate it before cleanup.');
+    const byId = new Map(snapshots.map(snapshot => [snapshot.header.id, snapshot]));
+    const children = this.childrenByParent(snapshots);
+    return async sessionId => {
+      if (unidentified || protectedIds.has(sessionId)) throw new ArchiveError('invalid-session', 'Damaged session identity or ancestry prevents safe cleanup of this group. Repair the host inventory before continuing.');
+      const root = byId.get(sessionId);
+      if (!root) throw new ArchiveError('session-missing', 'The session no longer exists.');
+      if (root.header.origin === 'subagent') throw new ArchiveError('subagent-target', 'Move the parent conversation instead of an individual subagent.');
+      const selected = [root, ...this.descendants(sessionId, children)];
+      const ids = new Set(selected.map(({ header }) => header.id));
+      for (const snapshot of selected) {
+        const ancestry = new Set<string>();
+        let header: Header | undefined = snapshot.header;
+        while (header) {
+          if (ancestry.has(header.id)) throw new ArchiveError('ambiguous-lineage', 'Cyclic session ancestry prevents safe cleanup.');
+          ancestry.add(header.id);
+          header = typeof header.parentSession === 'string' ? byId.get(header.parentSession)?.header : undefined;
         }
       }
-    }
-    const members: SessionMember[] = [];
-    for (const snapshot of selected) members.push(await this.member(snapshot));
-    return { sessionId, title: members[0]!.title, sessionsRoot: this.paths.sessionsRoot, members };
+      for (const id of ids) for (const child of children.get(id) ?? []) {
+        if (!ids.has(child.header.id) && (child.header.origin !== undefined || child.header.isSeeded !== true || child.formatStatus !== 'current'))
+          throw new ArchiveError('dependent-session', 'A legacy or ambiguous descendant may still depend on this conversation. Restore or migrate it before cleanup.');
+      }
+      const members: SessionMember[] = [];
+      for (const snapshot of selected) members.push(await this.member(snapshot));
+      return { sessionId, title: members[0]!.title, sessionsRoot: this.paths.sessionsRoot, members };
+    };
   }
   private async member(snapshot: Snapshot): Promise<SessionMember> {
     const { header } = snapshot;

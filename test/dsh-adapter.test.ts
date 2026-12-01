@@ -10,6 +10,8 @@ import { createRequestHandler, parseApiRequest, registerHostRoutes } from '../sr
 import type { ArchiveApi } from '../src/contracts.js';
 import { apply } from '../src/index.js';
 import { IDLE_RELEASE_REFUSALS, idleReleaseReasons } from '../src/host-diagnostics.js';
+import { ArchiveService } from '../src/service.js';
+import { TrashStore } from '../src/storage.js';
 
 async function fixture() {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'archive-adapter-')));
@@ -75,6 +77,60 @@ async function fixture() {
   return { home, sessionsRoot, snapshots, loaded, busy, projection, events, registry, table, entities, ctx, adapter, add, state: () => state,
     cleanup: () => rm(home, { recursive: true, force: true }) };
 }
+
+test('a batch trash preview reads one inventory and execution rechecks the selected groups', async t => {
+  const f = await fixture(); t.after(f.cleanup);
+  await f.add('parent');
+  await f.add('child', { parent: 'parent', origin: 'subagent' });
+  await f.add('fork', { parent: 'parent' });
+  await f.add('other');
+  const store = new TrashStore({ root: join(f.home, 'archive-delete'), sessionsRoot: f.sessionsRoot });
+  const service = new ArchiveService(f.adapter, store);
+  await service.initialize();
+  const inventory = t.mock.method(f.ctx.sessionPersistence as { list(): Promise<unknown[]> }, 'list');
+  const ids = ['parent', 'missing', 'child', 'other'];
+  const preview = await service.preview('trash', ids);
+  assert.deepEqual(preview.items.map(item => [item.id, item.disposition, item.code, item.memberIds]), [
+    ['parent', 'ready', undefined, ['parent', 'child']],
+    ['missing', 'blocked', 'session-missing', []],
+    ['child', 'blocked', 'subagent-target', []],
+    ['other', 'ready', undefined, ['other']],
+  ]);
+  assert.equal(inventory.mock.callCount(), 1);
+
+  await f.add('late-child', { parent: 'parent', origin: 'subagent' });
+  f.busy.add('other');
+  const result = await service.execute(preview.id, randomUUID());
+  assert.equal(inventory.mock.callCount(), 3, 'each actionable item gets a fresh inventory before execution');
+  assert.deepEqual(result.items.map(item => [item.id, item.code]), [
+    ['parent', 'source-changed'], ['missing', 'session-missing'], ['child', 'subagent-target'], ['other', 'active'],
+  ]);
+  assert.equal((await store.list()).length, 0);
+  const next = await service.preview('trash', ids);
+  assert.equal(inventory.mock.callCount(), 4);
+  assert.deepEqual(next.items[0]?.memberIds, ['parent', 'child', 'late-child']);
+});
+
+test('a catalog error blocks only this preview; pending entries keep their own reason', async t => {
+  const f = await fixture(); t.after(f.cleanup);
+  for (const id of ['pending', 'one', 'two']) await f.add(id);
+  const store = new TrashStore({ root: join(f.home, 'archive-delete'), sessionsRoot: f.sessionsRoot });
+  const service = new ArchiveService(f.adapter, store);
+  await service.initialize();
+  await store.queue(await f.adapter.inspect('pending'), 'Already queued');
+  const inventory = t.mock.method(f.ctx.sessionPersistence as { list(): Promise<unknown> }, 'list');
+  inventory.mock.mockImplementationOnce(async () => null);
+  assert.equal((await service.preview('trash', ['pending'])).items[0]?.code, 'already-pending');
+  assert.equal(inventory.mock.callCount(), 0);
+  const blocked = await service.preview('trash', ['one', 'pending', 'two']);
+  assert.deepEqual(blocked.items.map(item => [item.disposition, item.code]), [
+    ['blocked', 'invalid-session'], ['blocked', 'already-pending'], ['blocked', 'invalid-session'],
+  ]);
+  assert.equal(inventory.mock.callCount(), 1);
+  const retry = await service.preview('trash', ['two', 'one']);
+  assert.deepEqual(retry.items.map(item => item.disposition), ['ready', 'ready']);
+  assert.equal(inventory.mock.callCount(), 2);
+});
 
 test('adapter gates unsupported versions and platforms without touching session data', async () => {
   const f = await fixture();
