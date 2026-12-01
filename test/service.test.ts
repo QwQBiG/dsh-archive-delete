@@ -50,6 +50,54 @@ test('cancel queued operation persists across restarts', async t => {
   f.adapter.loaded.clear(); await new ArchiveService(f.adapter, f.store).initialize();
   assert.equal((await f.store.list()).length, 0); assert.equal(await present(g.members[0]!.directory), true);
 });
+for (const stillLoaded of [true, false]) {
+  test(`a stale preview cannot claim or move another request's queue (loaded=${stillLoaded})`, async t => {
+    const f = await fixture(); t.after(f.close);
+    await f.add('queued'); await f.add('other'); f.adapter.loaded.add('queued');
+    const first = await f.service.preview('trash', ['queued']);
+    const second = await f.service.preview('trash', ['queued', 'other']);
+    const owner = randomUUID(); const later = randomUUID();
+    assert.equal((await f.service.execute(first.id, owner)).items[0]!.status, 'pending');
+    if (!stillLoaded) f.adapter.loaded.delete('queued');
+    const releases = f.adapter.releases;
+    const batch = await f.service.execute(second.id, later);
+    assert.deepEqual(batch.items.map(({ status, code }) => [status, code]), [['skipped', 'already-pending'], ['moved', undefined]]);
+    assert.equal(f.adapter.releases, releases);
+    assert.deepEqual((await f.store.operations()).map(op => op.requestId), [owner]);
+    assert.equal(f.adapter.archived.has('queued'), true);
+
+    if (stillLoaded) {
+      await f.service.cancelPending(['queued'], randomUUID());
+      assert.equal((await f.service.execute(first.id, owner)).items[0]!.status, 'cancelled');
+      f.adapter.loaded.clear();
+      assert.equal((await perform(f, 'trash', ['queued'])).items[0]!.status, 'moved');
+    } else {
+      const restarted = new ArchiveService(f.adapter, f.store); await restarted.initialize();
+      assert.equal((await restarted.execute(first.id, owner)).items[0]!.status, 'moved');
+    }
+    assert.deepEqual(await f.service.execute(second.id, later), batch);
+    assert.equal((await f.store.operations()).length, 0);
+  });
+}
+for (const interruptedAt of ['queue acknowledgement', 'receipt write']) {
+  test(`a retry after a lost ${interruptedAt} follows its durable queue even if the host released the session`, async t => {
+    const f = await fixture(); t.after(f.close);
+    await f.add('queued'); f.adapter.loaded.add('queued');
+    const preview = await f.service.preview('trash', ['queued']); const owner = randomUUID();
+    const journal = (f.service as unknown as { requests: RequestJournal }).requests;
+    const record = journal.record.bind(journal); const queue = f.store.queue.bind(f.store);
+    if (interruptedAt === 'queue acknowledgement') {
+      f.store.queue = async (...args) => { await queue(...args); throw new Error('Synthetic queue sync failure'); };
+    } else journal.record = async () => { throw new Error('Synthetic receipt write failure'); };
+    await assert.rejects(f.service.execute(preview.id, owner), UnconfirmedMutationError);
+    f.store.queue = queue; journal.record = record; f.adapter.loaded.clear();
+    assert.equal((await f.service.execute(preview.id, owner)).items[0]!.status, 'pending');
+    assert.deepEqual((await f.store.operations()).map(op => op.requestId), [owner]);
+    assert.equal((await f.store.list()).length, 0);
+    await f.service.cancelPending(['queued'], randomUUID());
+    assert.equal((await f.service.execute(preview.id, owner)).items[0]!.status, 'cancelled');
+  });
+}
 test('queued data changes and unarchiving invalidate old consent', async t => {
   const f = await fixture(); t.after(f.close); const a = await f.add('a'); const b = await f.add('b');
   f.adapter.loaded.add('a'); f.adapter.loaded.add('b'); await perform(f, 'trash', ['a', 'b']); f.adapter.loaded.clear();
@@ -105,6 +153,36 @@ test('a durably published intent with a lost acknowledgement consumes its previe
   assert.equal((await f.store.list()).length, 1);
 });
 
+test('refresh after a cancellation observes the new queue even if an older listing is still in flight', async t => {
+  const f = await fixture(); t.after(f.close);
+  await f.add('queued'); f.adapter.loaded.add('queued');
+  await perform(f, 'trash', ['queued']);
+
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  const list = f.adapter.listArchived.bind(f.adapter);
+  let reads = 0;
+  f.adapter.listArchived = async () => {
+    reads++;
+    if (reads === 1) { entered(); await paused; }
+    return list();
+  };
+  const before = f.service.list();
+  await started;
+  const cancellation = f.service.cancelPending(['queued'], randomUUID());
+  const after = f.service.list();
+  const anotherWindow = f.service.list();
+  resume();
+
+  assert.equal((await before).archived[0]!.pending, true);
+  assert.equal((await cancellation).items[0]!.status, 'cancelled');
+  const current = await after;
+  assert.equal(current.archived[0]!.pending, undefined);
+  assert.deepEqual(await anotherWindow, current);
+  assert.equal(reads, 2);
+});
 test('refresh queued during a transition waits for one committed view', async t => {
   const f = await fixture(); t.after(f.close); await f.add('one');
   const preview = await f.service.preview('trash', ['one']);

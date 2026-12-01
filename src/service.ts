@@ -12,6 +12,7 @@ const REQUEST_ID = /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f
 const MESSAGE: Record<string, string> = {
   active: 'The session or a related task is still in use.',
   'not-archived': 'Only archived sessions can be moved to trash.',
+  'already-pending': 'This session is already waiting for a restart.',
   busy: 'Another process holds this session. Nothing was moved.',
   'source-changed': 'Session data changed. Review a new preview before continuing.',
   'recovery-required': 'An interrupted operation needs recovery before this session can be changed.',
@@ -45,6 +46,15 @@ function groupReady(group: SessionGroup): void {
   if (!root?.archived) throw new ArchiveError('not-archived', MESSAGE['not-archived']!);
   if (group.members.some(m => m.activity.length)) throw new ArchiveError('active', MESSAGE.active!);
 }
+function pendingOperation(operations: readonly Operation[], sessionId: string): Operation | undefined {
+  const matches = operations.filter(op => op.group.sessionId === sessionId);
+  if (matches.length > 1 || matches.some(op => op.phase !== 'pending'))
+    throw new ArchiveError('recovery-required', MESSAGE['recovery-required']!);
+  return matches[0];
+}
+function pendingResult(group: SessionGroup): ItemResult {
+  return { id: group.sessionId, title: group.title, status: 'pending', code: 'host-loaded', message: 'Waiting for the next DSH start.' };
+}
 function purgeEvidence(operation: Operation, related: readonly Operation[]): Operation {
   const candidates = related.filter(item => item.entryId === operation.entryId && ['purging', 'purged'].includes(item.phase));
   const completed = candidates.filter(item => item.phase === 'purged');
@@ -75,6 +85,9 @@ export class ArchiveService implements ArchiveApi {
     const task = this.tail.then(guarded, guarded); this.tail = task.catch(() => {}); return task;
   }
   private mutation<T>(work: (admit: () => void) => Promise<T>): Promise<T> {
+    // Later refreshes must queue behind this mutation. Existing readers can
+    // still finish with the view they requested before it.
+    this.listing = undefined;
     let admitted = false;
     return this.serialize(() => work(() => { admitted = true; })).catch(error => {
       if (!admitted) throw error;
@@ -241,8 +254,7 @@ export class ArchiveService implements ArchiveApi {
         let title = key;
         try {
           if (action === 'trash') {
-            if (operations.some(o => o.group.sessionId === key && o.phase !== 'pending')) throw new ArchiveError('recovery-required', MESSAGE['recovery-required']!);
-            if (operations.some(o => o.group.sessionId === key && o.phase === 'pending')) throw new ArchiveError('already-pending', 'This session is already waiting for a restart.');
+            if (pendingOperation(operations, key)) throw new ArchiveError('already-pending', MESSAGE['already-pending']!);
             const group = await this.adapter.inspect(key); title = group.title; groupReady(group);
             if (group.members.some(m => occupied.has(m.id))) throw new ArchiveError('overlapping-targets', 'These selections share a related session.');
             group.members.forEach(m => occupied.add(m.id)); groups.set(key, group); fingerprints.set(key, groupFingerprint(group));
@@ -293,6 +305,9 @@ export class ArchiveService implements ArchiveApi {
         saved = await this.requests.begin(requestId, fingerprint, { preview: prepared.preview,
           groups: Object.fromEntries(prepared.groups), fingerprints: Object.fromEntries(prepared.fingerprints) });
       }
+      // Distinct targets run under the same serialized request. Check ownership
+      // once at confirmation, including queues created after the preview.
+      const operationsAtConfirmation = prepared.preview.action === 'trash' ? await this.store.operations() : [];
       for (const item of prepared.preview.items) {
         if (saved.result.items.some(previous => previous.id === item.id)) continue;
         let outcome: ItemResult;
@@ -301,9 +316,15 @@ export class ArchiveService implements ArchiveApi {
         } else try {
           const expected = prepared.groups.get(item.id)!;
           if (prepared.preview.action === 'trash') {
-            const fresh = await this.adapter.inspect(item.id); groupReady(fresh);
-            if (groupFingerprint(fresh) !== prepared.fingerprints.get(item.id)) throw new ArchiveError('source-changed', MESSAGE['source-changed']!);
-            outcome = await this.trashGroup(fresh, undefined, { requestId, targetId: item.id }, true);
+            const pending = pendingOperation(operationsAtConfirmation, item.id);
+            if (pending) {
+              outcome = pending.requestId === requestId && pending.targetId === item.id ? pendingResult(pending.group)
+                : { id: item.id, title: item.title, status: 'skipped', code: 'already-pending', message: MESSAGE['already-pending']! };
+            } else {
+              const fresh = await this.adapter.inspect(item.id); groupReady(fresh);
+              if (groupFingerprint(fresh) !== prepared.fingerprints.get(item.id)) throw new ArchiveError('source-changed', MESSAGE['source-changed']!);
+              outcome = await this.trashGroup(fresh, undefined, { requestId, targetId: item.id }, true);
+            }
           } else {
             const current = await this.store.manifest(item.id);
             if (groupFingerprint(current.group) !== groupFingerprint(expected)
@@ -317,7 +338,10 @@ export class ArchiveService implements ArchiveApi {
           // A rename can commit before its next journal write. Resolve that durable
           // operation before reporting its outcome or allowing a retry.
           const operations = await this.store.operations();
-          const interrupted = operations.filter(op => op.requestId === requestId && op.targetId === item.id && op.phase !== 'pending');
+          const interrupted = operations.filter(op => op.requestId === requestId && op.targetId === item.id);
+          // The queue was published but persistence reported an error. Leave the
+          // request open so an exact replay can reconcile the operation on disk.
+          if (interrupted.some(op => op.phase === 'pending')) throw e;
           for (const op of interrupted) await this.recover(op, operations);
           const recovered = (await this.requests.load(requestId, fingerprint))?.result.items.find(previous => previous.id === item.id);
           outcome = recovered ?? failure(item.id, item.title, e);
@@ -340,7 +364,7 @@ export class ArchiveService implements ArchiveApi {
     if (lease.kind === 'busy') throw new ArchiveError('busy', MESSAGE.busy!);
     if (lease.kind === 'loaded') {
       if (!pending) await this.store.queue(group, 'Waiting for DSH to release this idle session at the next start.', context);
-      return { id: group.sessionId, title: group.title, status: 'pending', code: 'host-loaded', message: 'Waiting for the next DSH start.' };
+      return pendingResult(group);
     }
     let op: Operation | undefined;
     try {

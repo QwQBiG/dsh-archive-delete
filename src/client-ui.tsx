@@ -504,6 +504,7 @@ export function ArchiveDialogView({ state, controller, primitives, t, updates }:
   const tabs: readonly ArchiveTab[] = ['archived', 'trash', 'storage'];
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const backAnchor = useRef<HTMLSpanElement>(null);
+  const pendingActions = useRef<HTMLDivElement>(null);
   const archivedItems = useMemo(() => sortedItems(state.overview?.archived ?? [], state.sort), [state.overview?.archived, state.sort]);
   const trashItems = useMemo(() => sortedItems(state.overview?.trash ?? [], state.sort), [state.overview?.trash, state.sort]);
   const archivedPage = pageItems(archivedItems, state.page);
@@ -536,6 +537,9 @@ export function ArchiveDialogView({ state, controller, primitives, t, updates }:
     if (previewId) backAnchor.current?.querySelector('button')?.focus();
     else tabRefs.current[['archived', 'trash', 'storage'].indexOf(state.tab)]?.focus();
   }, [state.open, previewId, state.tab]);
+  useEffect(() => {
+    if (state.pendingMenuId) pendingActions.current?.querySelector('button')?.focus();
+  }, [state.pendingMenuId]);
 
   const changeTab = (tab: ArchiveTab, focus = false) => {
     controller.setTab(tab);
@@ -566,7 +570,7 @@ export function ArchiveDialogView({ state, controller, primitives, t, updates }:
           const index = tabs.indexOf(state.tab);
           changeTab(event.key === 'Home' ? 'archived' : event.key === 'End' ? 'storage' : tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]!, true);
         }}>
-          {tabs.map((tab, index) => <button key={tab} ref={(element) => { tabRefs.current[index] = element; }} type="button" role="tab" id={`${tabsId}-${tab}`} aria-controls={`${tabsId}-panel`} aria-selected={state.tab === tab} tabIndex={state.tab === tab ? 0 : -1} disabled={locked} data-modal-autofocus={state.tab === tab ? '' : undefined} onClick={() => changeTab(tab)}><PanelIcon icon={tab} /><span>{t(tab)}</span>{tab !== 'storage' && state.overview && <span className="dad-count">{state.overview[tab].length}</span>}</button>)}
+          {tabs.map((tab, index) => <button key={tab} ref={(element) => { tabRefs.current[index] = element; }} type="button" role="tab" id={`${tabsId}-${tab}`} aria-controls={`${tabsId}-panel`} aria-selected={state.tab === tab} tabIndex={state.tab === tab ? 0 : -1} disabled={locked} data-modal-autofocus={state.tab === tab && !state.pendingMenuId ? '' : undefined} onClick={() => changeTab(tab)}><PanelIcon icon={tab} /><span>{t(tab)}</span>{tab !== 'storage' && state.overview && <span className="dad-count">{state.overview[tab].length}</span>}</button>)}
         </div>
         <Button size="sm" variant="outline" icon={<PanelIcon icon="refresh" />} disabled={state.loading || state.busy} onClick={() => { void controller.refresh(); }}>{t(state.tab === 'storage' ? 'storageRefreshWorkspaces' : 'refresh')}</Button>
       </div>}
@@ -583,10 +587,22 @@ export function ArchiveDialogView({ state, controller, primitives, t, updates }:
           <div className="dad-list" data-populated={showListControls}>
             {state.loading && <p role="status">{t('loading')}</p>}
             {!state.loading && state.overview && state.overview[state.tab].length === 0 && <EmptyState tab={state.tab} t={t} />}
-            {state.tab === 'archived' ? archivedPage.map((item) => <div className="dad-row" key={item.id} data-selected={selectedSet.has(item.id)} data-pending={item.pending === true}>
-              <div className="dad-row-main"><div className="dad-row-head"><Checkbox checked={selectedSet.has(item.id)} disabled={locked || !supported || item.pending === true} onChange={() => controller.toggle(item.id)} label={item.title || item.id} /><span className="dad-row-size">{formatBytes(item.sizeBytes)}</span></div><div className="dad-meta"><span className="dad-workspace">{item.workspace || t('ungrouped')}</span>{item.descendantCount > 0 && <span className="dad-badge">{t('childCount', { n: item.descendantCount })}</span>}{item.pending && <span className="dad-badge dad-badge-pending">{t('pending')}</span>}</div>{item.pending && <p className="dad-pending">{t('pendingHint')}</p>}</div>
-              {item.pending && <div className="dad-row-actions"><Button size="sm" variant="outline" disabled={locked || !supported} onClick={() => { void controller.reviewPending(item.id); }}>{t('reviewPending')}</Button><Button size="sm" variant="ghost" disabled={locked || !supported} onClick={() => { void controller.cancelPending([item.id]); }}>{t('cancelPending')}</Button></div>}
-            </div>) : trashPage.map((item) => <div className="dad-row" key={item.id} data-selected={selectedSet.has(item.id)}>
+            {state.tab === 'archived' ? archivedPage.map(item => {
+              const targeted = state.pendingMenuId === item.id;
+              const contextId = targeted ? `${tabsId}-pending-context` : undefined;
+              return <div className="dad-row" key={item.id} data-selected={selectedSet.has(item.id)} data-pending={item.pending === true} data-menu-target={targeted || undefined}>
+                <div className="dad-row-main">
+                  <div className="dad-row-head"><Checkbox checked={selectedSet.has(item.id)} disabled={locked || !supported || item.pending === true} onChange={() => controller.toggle(item.id)} label={item.title || item.id} /><span className="dad-row-size">{formatBytes(item.sizeBytes)}</span></div>
+                  <div className="dad-meta" id={contextId}><span className="dad-workspace">{item.workspace || t('ungrouped')}</span>{item.descendantCount > 0 && <span className="dad-badge">{t('childCount', { n: item.descendantCount })}</span>}{item.pending && <span className="dad-badge dad-badge-pending">{t('pending')}</span>}</div>
+                  {item.pending && <p className="dad-pending">{t('pendingHint')}</p>}
+                </div>
+                {item.pending && <div className="dad-row-actions" ref={targeted ? pendingActions : undefined}>
+                  <Button size="sm" variant="outline" disabled={locked || !supported} data-modal-autofocus={targeted ? '' : undefined}
+                    aria-label={`${t('reviewPending')} · ${item.title || item.id}`} aria-describedby={contextId} onClick={() => { void controller.reviewPending(item.id); }}>{t('reviewPending')}</Button>
+                  <Button size="sm" variant="ghost" disabled={locked || !supported} aria-label={`${t('cancelPending')} · ${item.title || item.id}`} aria-describedby={contextId} onClick={() => { void controller.cancelPending([item.id]); }}>{t('cancelPending')}</Button>
+                </div>}
+              </div>;
+            }) : trashPage.map((item) => <div className="dad-row" key={item.id} data-selected={selectedSet.has(item.id)}>
               <div className="dad-row-main"><div className="dad-row-head"><Checkbox checked={selectedSet.has(item.id)} disabled={locked || !supported} onChange={() => controller.toggle(item.id)} label={item.title || item.sessionId} /><span className="dad-row-size">{formatBytes(item.sizeBytes)}</span></div><div className="dad-meta"><time dateTime={isoTime(item.trashedAt)}>{formatTimestamp(item.trashedAt, t)}</time><span className="dad-badge">{t('memberCount', { n: item.memberCount })}</span></div></div>
             </div>)}
           </div>
@@ -639,6 +655,7 @@ export const CLIENT_CSS = UPDATE_CSS + `
 .dad-list>p+.dad-row,.dad-row+.dad-row{border-top:1px solid var(--dad-border)}
 .dad-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;background:var(--dad-surface);transition:background .15s}
 .dad-row[data-selected=true]{background:color-mix(in srgb,var(--dad-primary) 9%,var(--dad-surface));box-shadow:inset 2px 0 color-mix(in srgb,var(--dad-primary) 55%,transparent)}
+.dad-row[data-menu-target=true]{box-shadow:inset 3px 0 var(--dsw-alias-button-primary-bg,Highlight)}
 .dad-row[data-selected=false]:hover{background:color-mix(in srgb,var(--dad-primary) 3%,var(--dad-surface))}
 .dad-row-main{flex:1;min-width:0}.dad-row-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:10px}.dad-row-head>label{min-width:0;align-items:flex-start;font-size:13px;font-weight:550;overflow-wrap:anywhere}.dad-row-head>label>span{min-width:0;overflow-wrap:anywhere}.dad-row-size{font-size:12px;color:var(--dad-muted);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .dad-meta{gap:5px 10px;flex-wrap:wrap;margin-top:4px;padding-left:25px;color:var(--dad-muted);font-size:12px;line-height:1.45}.dad-meta>span,.dad-meta>time{overflow-wrap:anywhere}.dad-workspace{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dad-badge{padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--dad-primary) 6%,transparent);font-size:11px}.dad-badge-pending{border:1px solid var(--dad-border);background:transparent}

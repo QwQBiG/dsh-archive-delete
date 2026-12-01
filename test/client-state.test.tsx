@@ -400,6 +400,46 @@ test('refresh clamps a removed page and native menu opens a target beyond the fi
   assert.deepEqual(controller.getSnapshot().selected, []);
 });
 
+test('opening a pending conversation from its menu locates it by ID in the active sort without cancelling its move', async () => {
+  const current = overview();
+  current.archived = Array.from({ length: PAGE_SIZE + 2 }, (_, i) => ({
+    id: `archive-${i}`, title: 'Same title', workspace: 'QA', sizeBytes: i, descendantCount: 0, pending: i <= 1,
+  }));
+  const unexpected = async (): Promise<never> => { throw Error('Opening a pending conversation is read-only'); };
+  const controller = new ArchiveClientController(api({ list: async () => current, preview: unexpected, execute: unexpected, cancelPending: unexpected }));
+  await controller.open();
+  controller.setSort('size-desc');
+  controller.selectAll(true);
+  await controller.open('archive-1');
+  const state = controller.getSnapshot();
+  assert.equal(state.page, 1);
+  assert.equal(state.pendingMenuId, 'archive-1');
+  assert.deepEqual(state.selected, []);
+  assert.equal(state.preview, null);
+  assert.equal(state.result, null);
+  assert.equal(state.error, null);
+  controller.setPage(0);
+  assert.equal(controller.getSnapshot().pendingMenuId, null);
+  controller.setPage(1);
+  assert.equal(controller.getSnapshot().pendingMenuId, null);
+});
+
+test('a late pending menu lookup cannot target a closed or reopened dialog', async () => {
+  for (const reopen of [false, true]) {
+    const first = deferred<Overview>();
+    let calls = 0;
+    const controller = new ArchiveClientController(api({ list: () => ++calls === 1 ? first.promise : Promise.resolve(overview()) }));
+    const opening = controller.open('pending-c');
+    controller.close();
+    if (reopen) await controller.open('archive-b');
+    first.resolve(overview());
+    await opening;
+    assert.equal(controller.getSnapshot().open, reopen);
+    assert.equal(controller.getSnapshot().pendingMenuId, null);
+    assert.deepEqual(controller.getSnapshot().selected, reopen ? ['archive-b'] : []);
+  }
+});
+
 test('refresh prunes targets that disappeared rather than retaining hidden selections', async () => {
   const current = overview();
   const controller = new ArchiveClientController(api({ list: async () => current }));
