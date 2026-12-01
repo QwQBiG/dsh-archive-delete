@@ -243,11 +243,16 @@ export function startClient(require: HostRequire, apiFactory: () => ArchiveApi =
       function Overlay({ t }: { t: Translate }) {
         return <ArchiveDialog controller={controller} primitives={primitives} t={t} updates={updates} />;
       }
+      const archiveBusy = () => {
+        const state = controller.getSnapshot();
+        return state.busy || state.loading || state.uncertainRequest;
+      };
       function ConfigCard({ view, t }: { view?: string; t: Translate }) {
+        const busy = useSyncExternalStore(controller.subscribe, archiveBusy, archiveBusy);
         if (view === 'summary') return null;
         return <div className="dad-shell dad-config">
           <primitives.Button variant="primary" onClick={() => { void controller.open(); }}>{t('manage')}</primitives.Button>
-          <UpdateCard controller={updates} Button={primitives.Button} t={t} />
+          <UpdateCard controller={updates} Button={primitives.Button} t={t} archiveBusy={busy} />
         </div>;
       }
 

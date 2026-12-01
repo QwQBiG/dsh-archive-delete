@@ -1,21 +1,29 @@
-import React, { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { NativePrimitives } from './client-ui.js';
 import { formatTimestamp } from './client-format.js';
+import { PACKAGE_NAME } from './contracts.js';
 import { UpdateClientController } from './update-client.js';
+import { isNewerVersion, MANUAL_CHECK_INTERVAL_MS, stableVersionParts, type UpdateOverview } from './update-contracts.js';
 
 export const updateEn = {
   updateTitle: 'Plugin updates', updateCurrent: 'Running {version}', updateInstalled: 'Installed {version}', updateCheck: 'Check for updates', updateChecking: 'Checking GitHub…',
   updateAutomatic: 'Checks daily. Confirm an update to install it.',
   updateCurrentStatus: 'This version is up to date.', updateUnknownStatus: 'The latest version has not been checked.',
   updateAvailable: '{version} is available', updateIncompatible: 'No verified update is available for this DSH version.',
-  updateChecked: 'Last checked: {time}', updateReview: 'Review update', updateRelease: 'Release details', updateNotes: 'What changed',
+  updateChecked: 'Last checked: {time}', updateReview: 'Review update', updateRelease: 'Release details', updatePreviousRelease: 'Previously found release', updateNotes: 'What changed',
   updateConfirmTitle: 'Install version {version}?', updateConfirm: 'Confirm upgrade', updateCancel: 'Cancel',
   updateScope: 'Updates this plugin in the current profile. Reopen DSH if prompted after installation.',
   updateInstalling: 'Verifying and installing the confirmed update…', updateRestart: 'The new version is installed. Fully quit DSH and reopen it to finish loading it.',
   updateDone: 'The new version is installed and active.', updateFailed: 'The last attempt to install {version} failed.', updateInterrupted: 'The last attempt to install {version} was interrupted.',
   updateUnknownOutcome: 'Check the installation status to continue. Fully quit and reopen DSH if the result remains unresolved.', updateReconcile: 'Check installation status', updateRetry: 'Recheck confirmed request',
   updateUnavailable: 'The native update manager is unavailable in this profile.', updateBusy: 'Finish the current operation before upgrading.',
-  updateErrorNetwork: 'GitHub could not be reached. Try again later.',
+  updateErrorNetwork: 'Could not fetch the release from GitHub.', updateErrorTimeout: 'The GitHub request timed out.',
+  updateManualRetryAt: 'You can check GitHub again at {time}.',
+  updateNpmVersions: 'View {name} on npm',
+  updateNpmVersion: 'Newer version on npm',
+  updateNpmGuide: 'Choose a published version that supports DSH {host}. In Plugins → Add plugin, paste its download link or the full path to the downloaded file.',
+  updateNpmDownload: 'Download v{version} from npm',
+  updateNpmInvalid: 'Enter a stable version newer than {version}, using three numbers separated by dots.',
   updateErrorService: 'The plugin service could not be reached. Check that the plugin is loaded, then try again.',
   updateErrorRate: 'GitHub has limited update requests. Try checking again later.', updateErrorChanged: 'The release changed. Check again and review the new details.',
   updateErrorIntegrity: 'Package verification failed. Check for updates again.',
@@ -33,14 +41,20 @@ export const updateZh: Record<keyof typeof updateEn, string> = {
   updateAutomatic: '每天检查更新，确认后安装。',
   updateCurrentStatus: '当前版本已是最新。', updateUnknownStatus: '尚未检查最新版本。',
   updateAvailable: '发现新版本 {version}', updateIncompatible: '暂无已验证兼容当前 DSH 的更新。',
-  updateChecked: '上次检查：{time}', updateReview: '查看并升级', updateRelease: '发行详情', updateNotes: '更新内容',
+  updateChecked: '上次检查：{time}', updateReview: '查看并升级', updateRelease: '发行详情', updatePreviousRelease: '上次查到的版本', updateNotes: '更新内容',
   updateConfirmTitle: '安装版本 {version}？', updateConfirm: '确认升级', updateCancel: '取消',
   updateScope: '升级当前 profile 中的插件。安装后如有提示，请重新打开 DSH。',
   updateInstalling: '正在校验并安装已确认的更新…', updateRestart: '新版本已安装，请完整退出 DSH 并重新打开，完成新版加载。',
   updateDone: '新版本已安装并生效。', updateFailed: '上次安装 {version} 失败。', updateInterrupted: '上次安装 {version} 时中断。',
   updateUnknownOutcome: '请核对安装状态后继续；结果仍待确认时，完整退出并重新打开 DSH。', updateReconcile: '核对安装状态', updateRetry: '重新核对此次请求',
   updateUnavailable: '当前 profile 的原生更新管理器不可用。', updateBusy: '请先完成当前操作，再升级插件。',
-  updateErrorNetwork: '连接 GitHub 失败，请稍后重试。',
+  updateErrorNetwork: '无法从 GitHub 获取发行信息。', updateErrorTimeout: '请求 GitHub 超时。',
+  updateManualRetryAt: '{time} 起可以重新检查 GitHub。',
+  updateNpmVersions: '在 npm 查看 {name}',
+  updateNpmVersion: 'npm 版本号',
+  updateNpmGuide: '选一个支持 DSH {host} 的已发布版本。在「插件 → 添加插件」粘贴下载链接，或输入已下载文件的完整路径。',
+  updateNpmDownload: '从 npm 下载 v{version}',
+  updateNpmInvalid: '请输入高于 {version} 的稳定版本号，格式为三段数字，以点分隔。',
   updateErrorService: '无法连接插件服务，请确认插件已加载后再试。',
   updateErrorRate: 'GitHub 限制了更新请求，请稍后重新检查。', updateErrorChanged: '发行内容已变化，请重新检查并核对新版说明。',
   updateErrorIntegrity: '安装包校验失败，请重新检查更新。',
@@ -59,6 +73,7 @@ function reason(code: string, t: T): string {
   if (code === 'update-in-progress') return t('updateBusy');
   if (code === 'update-restart-required') return t('updateRestart');
   if (code === 'update-service-unavailable') return t('updateErrorService');
+  if (code === 'update-timeout') return t('updateErrorTimeout');
   if (/rate/.test(code)) return t('updateErrorRate');
   if (/network|timeout|unreachable/.test(code)) return t('updateErrorNetwork');
   if (/changed|stale/.test(code)) return t('updateErrorChanged');
@@ -68,6 +83,36 @@ function reason(code: string, t: T): string {
   if (/host|manager|install|activation|build/.test(code)) return t('updateErrorHost');
   if (code === 'update-outcome-unknown') return t('updateUnknownOutcome');
   return t('updateErrorGeneric');
+}
+export function npmUpdateTarball(version: string, current: string): string | undefined {
+  if (!stableVersionParts(version) || !isNewerVersion(version, current)) return;
+  return `https://registry.npmjs.org/${PACKAGE_NAME}/-/dsh-archive-delete-${version}.tgz`;
+}
+function NpmRecovery({ data, t }: { data: UpdateOverview; t: T }) {
+  const [version, setVersion] = useState('');
+  const inputId = useId();
+  const tarball = npmUpdateTarball(version, data.currentVersion);
+  const now = Date.now();
+  const retryAt = data.code === 'update-rate-limited' ? data.nextCheckAt
+    : data.checkedAt !== undefined && data.checkedAt <= now ? data.checkedAt + MANUAL_CHECK_INTERVAL_MS : undefined;
+  const [expired, setExpired] = useState<number>();
+  useEffect(() => {
+    if (retryAt === undefined || retryAt <= Date.now()) return;
+    const timer = setTimeout(() => setExpired(retryAt), retryAt - Date.now());
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+  return <div className="dad-update-npm">
+    {retryAt !== undefined && retryAt > now && expired !== retryAt &&
+      <p>{t('updateManualRetryAt', { time: formatTimestamp(retryAt, t) })}</p>}
+    <a href={`https://www.npmjs.com/package/${PACKAGE_NAME}`} target="_blank" rel="noreferrer">{t('updateNpmVersions', { name: PACKAGE_NAME })}</a>
+    <p>{t('updateNpmGuide', { host: data.hostVersion })}</p>
+    <label htmlFor={inputId}>{t('updateNpmVersion')}</label>
+    <input id={inputId} type="text" value={version} maxLength={64} spellCheck={false} autoComplete="off"
+      aria-invalid={Boolean(version && !tarball)} aria-describedby={version && !tarball ? `${inputId}-hint` : undefined}
+      onChange={event => setVersion(event.currentTarget.value)} />
+    {version && !tarball && <p id={`${inputId}-hint`}>{t('updateNpmInvalid', { version: data.currentVersion })}</p>}
+    {tarball && <a href={tarball} target="_blank" rel="noreferrer">{t('updateNpmDownload', { version })}</a>}
+  </div>;
 }
 export function UpdateCard({ controller, Button, t, archiveBusy = false }: {
   controller: UpdateClientController; Button: NativePrimitives['Button']; t: T; archiveBusy?: boolean;
@@ -92,6 +137,8 @@ export function UpdateCard({ controller, Button, t, archiveBusy = false }: {
   const lastAttempt = !installing && !restart && !uncertain ? terminalAttempt : undefined;
   const code = state.error ?? (data?.availability === 'error' ? data.code : terminalAttempt ? undefined : installation?.code);
   const installError = Boolean(code && uncertain);
+  const showNpmRecovery = data?.availability === 'error' && data.canInstall && !state.error && !busy && !restart && !uncertain && !installing
+    && (code === 'update-timeout' || code === 'update-network' || code === 'update-rate-limited');
   const status = installing ? t('updateInstalling') : restart ? t('updateRestart')
     : uncertain ? t('updateUnknownOutcome') : code ? reason(code, t)
     : data?.availability === 'available' ? t('updateAvailable', { version: data.candidate!.version })
@@ -102,7 +149,7 @@ export function UpdateCard({ controller, Button, t, archiveBusy = false }: {
     : code ? t('updateErrorCompact') : data?.availability === 'available' ? t('updateAvailable', { version: data.candidate!.version })
     : data?.availability === 'current' ? t('updateCurrentCompact') : data?.availability === 'incompatible' ? t('updateIncompatibleCompact')
     : installation?.status === 'installed' ? t('updateDoneCompact') : t('updateUnknownCompact');
-  const releaseLink = data?.candidate && <a href={data.candidate.releaseUrl} target="_blank" rel="noreferrer">{t('updateRelease')}</a>;
+  const releaseLink = data?.candidate && <a href={data.candidate.releaseUrl} target="_blank" rel="noreferrer">{t(data.availability === 'error' ? 'updatePreviousRelease' : 'updateRelease')}</a>;
   return <section ref={container} className="dad-update" aria-label={t('updateTitle')} aria-busy={state.installing || state.checking}>
     <div className="dad-update-summary">
       {data ? <div className="dad-update-versions">
@@ -124,6 +171,7 @@ export function UpdateCard({ controller, Button, t, archiveBusy = false }: {
       <div className="dad-update-info-content">
         {data && <p>{t('updateCurrent', { version: data.currentVersion })}{data.currentVersion !== data.installedVersion && <> · {t('updateInstalled', { version: data.installedVersion })}</>}</p>}
         <p>{status}</p>{!state.reviewId && releaseLink}
+        {showNpmRecovery && <NpmRecovery data={data} t={t} />}
         <p>{t('updateAutomatic')}{data?.checkedAt !== undefined && <> {t('updateChecked', { time: formatTimestamp(data.checkedAt, t) })}</>}</p>
         {code && !installError && <p><span>{t('updateDetails')}: </span><code>{code}</code></p>}
         {lastAttempt?.code && <p><span>{t('updateAttemptDetails')}: </span><code>{lastAttempt.code}</code></p>}
@@ -194,6 +242,8 @@ export const UPDATE_CSS = `
   display:flex;flex-direction:column;gap:8px;min-width:0;
 }
 .dad-update-info-content{align-items:flex-start;margin-top:4px}
+.dad-update-npm{display:grid;justify-items:start;gap:6px;max-width:100%}
+.dad-update-npm input{max-width:100%;width:14ch;box-sizing:border-box;font:inherit;color:var(--dad-update-fg);background:var(--dad-update-surface);border:1px solid var(--dad-update-border);border-radius:4px;padding:3px 6px}
 .dad-update-review,.dad-update-error{flex-basis:100%;min-width:0;color:var(--dad-update-fg)}
 .dad-update-review-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 .dad-update-review-heading strong{font-size:13px;font-weight:600}

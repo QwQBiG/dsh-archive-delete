@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.zh-CN.md) · English
 
+## Unreleased
+
+- If GitHub is unreachable or rate-limits an update check, open **Details** to see when you can try again or get the npm tarball link for a version you choose.
+
 ## 0.0.8
 
 - Add the native trash icon to the archived-session menu.

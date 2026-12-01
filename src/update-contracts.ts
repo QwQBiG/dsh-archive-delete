@@ -1,3 +1,24 @@
+export const MANUAL_CHECK_INTERVAL_MS = 60_000;
+export const STABLE_PLUGIN_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+export function stableVersionParts(value: unknown): number[] | undefined {
+  if (typeof value !== 'string' || value.length > 64 || !STABLE_PLUGIN_VERSION.test(value)) return;
+  const parts = value.split('.').map(Number); return parts.every(Number.isSafeInteger) ? parts : undefined;
+}
+
+export function isNewerVersion(version: string, previous: string): boolean {
+  const current = STABLE_PLUGIN_VERSION.exec(version);
+  const saved = STABLE_PLUGIN_VERSION.exec(previous);
+  if (!current || !saved) return false;
+  for (let part = 1; part <= 3; part++) {
+    const left = current[part]!;
+    const right = saved[part]!;
+    if (left.length !== right.length) return left.length > right.length;
+    if (left !== right) return left > right;
+  }
+  return false;
+}
+
 /** Public update data never grants a browser control over a URL or disk path. */
 export interface UpdateCandidate {
   id: string;

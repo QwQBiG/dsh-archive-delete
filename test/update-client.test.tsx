@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ArchiveError, type ArchiveApi } from '../src/contracts.js';
+import { ArchiveError, PACKAGE_NAME, type ArchiveApi } from '../src/contracts.js';
 import { ArchiveClientController, ClientTransportError } from '../src/client-state.js';
 import { createArchiveApi } from '../src/client.js';
 import { UpdateClientController } from '../src/update-client.js';
-import { UpdateCard } from '../src/update-ui.js';
+import { npmUpdateTarball, UpdateCard } from '../src/update-ui.js';
 import { translator, type NativePrimitives } from '../src/client-ui.js';
 import { formatTimestamp } from '../src/client-format.js';
 import type { UpdateOverview } from '../src/update-contracts.js';
@@ -198,6 +198,103 @@ test('update check failures keep the compact status and action, with the explana
     assert.ok(visible.includes(translate('updateErrorCompact'))); assert.ok(!visible.includes(translate('updateCurrentCompact')));
     assert.ok(!visible.includes(translate('updateReview')));
   }
+});
+
+const npmPage = 'https://www.npmjs.com/package/@qwqbig/dsh-archive-delete';
+
+test('npm download links select only newer stable versions of this package', () => {
+  const prefix = 'https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-';
+  for (const [requested, running] of [['0.0.10', '0.0.9'], ['0.10.0', '0.9.99'], ['10.0.0', '9.99.99']] as const) {
+    assert.equal(npmUpdateTarball(requested, running), `${prefix}${requested}.tgz`);
+  }
+
+  for (const requested of ['', '0.0.9', '0.0.8', '0.0.010', '0.0.10-rc.1', '0.0.10+build', 'v0.0.10', '9007199254740992.0.0',
+    '0.0', ' 0.0.10', '0.0.10 ', '../0.0.10', 'https://example.org/0.0.10']) {
+    assert.equal(npmUpdateTarball(requested, '0.0.9'), undefined, JSON.stringify(requested));
+  }
+  assert.equal(npmUpdateTarball('0.0.9', '0.0.10'), undefined);
+});
+
+for (const code of ['update-timeout', 'update-network', 'update-rate-limited']) {
+  test(`details offer npm and the manual retry time after ${code}`, async t => {
+    const checkedAt = Date.UTC(2026, 11, 1, 8);
+    t.mock.timers.enable({ apis: ['Date'], now: checkedAt + 15_000 });
+    const nextCheckAt = checkedAt + 3_600_000;
+    const retryAt = code === 'update-rate-limited' ? nextCheckAt : checkedAt + 60_000;
+    const f = fixture({ updates: async () => ({ ...available, availability: 'error', code, checkedAt, nextCheckAt }) });
+    t.after(() => { f.updates.dispose(); f.archive.dispose(); });
+    await f.updates.check();
+
+    for (const now of [checkedAt + 15_000, retryAt]) {
+      t.mock.timers.setTime(now);
+      for (const language of ['en', 'zh'] as const) {
+        const translate = translator(language);
+        const html = renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translate} />);
+        const details = html.match(/<details class="dad-update-info">[\s\S]*?<\/details>/)?.[0];
+        assert.ok(details);
+        assert.ok(details.includes(`href="${npmPage}"`));
+        assert.ok(details.includes(candidate.releaseUrl));
+        assert.ok(details.includes(translate('updatePreviousRelease')));
+        assert.ok(!html.includes('href="https://registry.npmjs.org/'), 'choose a version before offering a download');
+        assert.ok(details.replace(/<[^>]+>/g, '').includes(PACKAGE_NAME), 'identify the npm package');
+        assert.match(details, language === 'en' ? /add plugin/i : /添加插件/);
+        assert.ok(!html.replace(details, '').includes(npmPage), 'keep the normal version row compact');
+        const retry = translate('updateManualRetryAt', { time: formatTimestamp(retryAt, translate) });
+        assert.equal(details.includes(retry), now < retryAt);
+      }
+    }
+  });
+}
+
+test('manual npm instructions apply only when the profile is ready and discovery failed on GitHub', async t => {
+  const offline: UpdateOverview = { ...available, availability: 'error', code: 'update-timeout' };
+  let data = offline;
+  const f = fixture({ updates: async () => data });
+  t.after(() => { f.updates.dispose(); f.archive.dispose(); });
+  const render = (archiveBusy = false) =>
+    renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translator('en')} archiveBusy={archiveBusy} />);
+  await f.updates.check();
+  assert.ok(render().includes(npmPage));
+  assert.ok(!render(true).includes(npmPage));
+
+  const blocked: UpdateOverview[] = [
+    { ...offline, canInstall: false },
+    { ...offline, code: 'update-integrity' },
+    { ...offline, installedVersion: candidate.version },
+    ...(['installing', 'unknown', 'restart-required'] as const).map(status => ({
+      ...offline, installation: { requestId: randomUUID(), version: candidate.version, status },
+    })),
+    available,
+  ];
+  for (const overview of blocked) {
+    data = overview;
+    await f.updates.check(true);
+    assert.ok(!render().includes(npmPage), JSON.stringify(data));
+  }
+});
+
+test('a fresh check hides stale npm instructions while pending and after local service failure or recovery', async t => {
+  const offline: UpdateOverview = { ...available, availability: 'error', code: 'update-network' };
+  const f = fixture({ updates: async () => offline });
+  t.after(() => { f.updates.dispose(); f.archive.dispose(); });
+  const render = () => renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translator('en')} />);
+  await f.updates.check();
+  assert.ok(render().includes(npmPage));
+
+  const pending = deferred<void>();
+  f.api.updates = async () => { await pending.promise; throw new ClientTransportError('local route unavailable'); };
+  const checking = f.updates.check(true);
+  assert.ok(!render().includes(npmPage));
+  pending.resolve();
+  await checking;
+  assert.equal(f.updates.getSnapshot().data?.code, 'update-network');
+  assert.equal(f.updates.getSnapshot().error, 'update-service-unavailable');
+  assert.ok(!render().includes(npmPage));
+
+  f.api.updates = async () => ({ currentVersion: available.currentVersion, installedVersion: available.installedVersion,
+    hostVersion: available.hostVersion, availability: 'current', canInstall: true });
+  await f.updates.check(true);
+  assert.ok(!render().includes(npmPage));
 });
 
 test('an unresolved installation retains its actionable notice outside update details', async t => {
