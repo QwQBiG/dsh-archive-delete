@@ -104,11 +104,12 @@ export class ArchiveClientController {
 
   async open(sessionId?: string): Promise<void> {
     const generation = ++this.openGeneration;
-    this.previewGeneration++;
+    const navigation = ++this.previewGeneration;
     this.cancelStorage();
     this.update({ open: true, tab: 'archived', page: 0, selected: [], pendingMenuId: null, preview: null, error: this.uncertainMutation ? this.state.error : null });
-    await this.refresh();
-    if (!sessionId || generation !== this.openGeneration || !this.state.open || this.state.maintenance || this.state.busy || this.uncertainMutation || this.state.error || !this.state.overview?.support.supported) return;
+    const published = await this.refresh();
+    if (!sessionId || published !== this.loadGeneration || generation !== this.openGeneration || navigation !== this.previewGeneration
+      || !this.state.open || this.state.maintenance || this.state.busy || this.uncertainMutation || this.state.error || !this.state.overview?.support.supported) return;
     const archived = sortedItems(this.state.overview.archived, this.state.sort);
     const index = archived.findIndex(item => item.id === sessionId);
     if (index < 0) return;
@@ -202,7 +203,8 @@ export class ArchiveClientController {
     this.update({ selected: selected ? selectableIds(this.state) : [], preview: null });
   };
 
-  async refresh(): Promise<void> {
+  /** A caller that navigates after reading can check that its published list is still current. */
+  async refresh(): Promise<number | undefined> {
     const generation = ++this.loadGeneration;
     this.update({ loading: true, pendingMenuId: null });
     try {
@@ -229,6 +231,7 @@ export class ArchiveClientController {
         this.uncertainMutation = null;
         this.update({ result: recovered, preview: null, selected: [], error: null, uncertainRequest: false });
       }
+      return generation;
     } catch (error) {
       if (generation !== this.loadGeneration || this.disposed) return;
       this.update({ loading: false, error: { ...this.error(error, false), code: 'list-failed' } });
@@ -293,6 +296,7 @@ export class ArchiveClientController {
 
   private async perform(mutation: Mutation): Promise<void> {
     const wasUnconfirmed = this.uncertainMutation === mutation;
+    const navigation = this.previewGeneration;
     this.update({ busy: true, error: null });
     try {
       const result = mutation.kind === 'execute'
@@ -300,10 +304,11 @@ export class ArchiveClientController {
         : await this.api.cancelPending(mutation.ids, mutation.requestId);
       this.uncertainMutation = null;
       this.update({ busy: false, preview: null, selected: [], result: this.withKnownTitles(result), error: null, uncertainRequest: false });
-      await this.refresh();
+      const published = await this.refresh();
       if (mutation.kind === 'cancel' && mutation.review) {
         const review = mutation.review;
-        if (this.disposed || review.openGeneration !== this.openGeneration || !this.state.open || this.state.error
+        if (published !== this.loadGeneration || navigation !== this.previewGeneration
+          || this.disposed || review.openGeneration !== this.openGeneration || !this.state.open || this.state.error
           || this.state.loading || this.uncertainMutation || this.state.tab !== 'archived' || !this.state.overview?.support.supported
           || result.action !== 'cancel' || !result.items.some(item => item.id === review.id && item.status === 'cancelled')) return;
         const index = sortedItems(this.state.overview.archived, this.state.sort).findIndex(item => item.id === review.id && !item.pending);
