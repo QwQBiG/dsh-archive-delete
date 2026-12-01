@@ -18,6 +18,7 @@ export interface ClientState {
   sort: ArchiveSort;
   overview: Overview | null;
   selected: readonly string[];
+  pendingMenuId: string | null;
   loading: boolean;
   busy: boolean;
   preview: Preview | null;
@@ -64,7 +65,7 @@ export function canExecutePreview(preview: Preview | null, now = Date.now()): bo
 /** Owns only browser view state. Mutation requests continue if the dialog is closed. */
 export class ArchiveClientController {
   private state: ClientState = {
-    open: false, tab: 'archived', page: 0, sort: 'default', overview: null, selected: [], loading: false,
+    open: false, tab: 'archived', page: 0, sort: 'default', overview: null, selected: [], pendingMenuId: null, loading: false,
     busy: false, preview: null, result: null, error: null, uncertainRequest: false,
     storage: { workspaceId: '', scanning: false, result: null, error: null, cancelled: false },
   };
@@ -88,7 +89,7 @@ export class ArchiveClientController {
   get storageAvailable(): boolean { return typeof this.api.storage === 'function'; }
   setMaintenance = (maintenance: boolean): void => {
     if (maintenance) this.previewGeneration++;
-    this.update({ maintenance, ...(maintenance ? { preview: null, selected: [], loading: false } : {}) });
+    this.update({ maintenance, ...(maintenance ? { preview: null, selected: [], pendingMenuId: null, loading: false } : {}) });
   };
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -105,12 +106,18 @@ export class ArchiveClientController {
     const generation = ++this.openGeneration;
     this.previewGeneration++;
     this.cancelStorage();
-    this.update({ open: true, tab: 'archived', page: 0, selected: [], preview: null, error: this.uncertainMutation ? this.state.error : null });
+    this.update({ open: true, tab: 'archived', page: 0, selected: [], pendingMenuId: null, preview: null, error: this.uncertainMutation ? this.state.error : null });
     await this.refresh();
     if (!sessionId || generation !== this.openGeneration || !this.state.open || this.state.maintenance || this.state.busy || this.uncertainMutation || this.state.error || !this.state.overview?.support.supported) return;
-    const index = sortedItems(this.state.overview.archived, this.state.sort).findIndex((item) => item.id === sessionId && !item.pending);
+    const archived = sortedItems(this.state.overview.archived, this.state.sort);
+    const index = archived.findIndex(item => item.id === sessionId);
     if (index < 0) return;
-    this.update({ page: Math.floor(index / PAGE_SIZE), selected: [sessionId] });
+    const page = Math.floor(index / PAGE_SIZE);
+    if (archived[index]!.pending) {
+      this.update({ page, pendingMenuId: sessionId });
+      return;
+    }
+    this.update({ page, selected: [sessionId] });
     await this.preview('trash', [sessionId]);
   }
 
@@ -118,21 +125,21 @@ export class ArchiveClientController {
     this.openGeneration++;
     this.previewGeneration++;
     this.cancelStorage();
-    this.update({ open: false, preview: null, selected: [], loading: false });
+    this.update({ open: false, preview: null, selected: [], pendingMenuId: null, loading: false });
   };
 
   setTab = (tab: ArchiveTab): void => {
     if (this.state.busy || this.state.loading || this.uncertainMutation || this.state.tab === tab) return;
     this.previewGeneration++;
     this.cancelStorage();
-    this.update({ tab, page: 0, selected: [], preview: null, error: null });
+    this.update({ tab, page: 0, selected: [], pendingMenuId: null, preview: null, error: null });
   };
 
   setSort = (sort: ArchiveSort): void => {
     if (this.state.busy || this.state.loading || this.uncertainMutation || this.state.tab === 'storage'
       || !['default', 'size-desc'].includes(sort) || this.state.sort === sort) return;
     this.previewGeneration++;
-    this.update({ sort, page: 0, selected: [], preview: null, error: null });
+    this.update({ sort, page: 0, selected: [], pendingMenuId: null, preview: null, error: null });
   };
 
   setStorageWorkspace = (workspaceId: string): void => {
@@ -180,7 +187,7 @@ export class ArchiveClientController {
     const next = Math.max(0, Math.min(page, pageCount(this.state) - 1));
     if (next === this.state.page) return;
     this.previewGeneration++;
-    this.update({ page: next, selected: [], preview: null, error: null });
+    this.update({ page: next, selected: [], pendingMenuId: null, preview: null, error: null });
   };
 
   toggle = (id: string): void => {
@@ -197,7 +204,7 @@ export class ArchiveClientController {
 
   async refresh(): Promise<void> {
     const generation = ++this.loadGeneration;
-    this.update({ loading: true });
+    this.update({ loading: true, pendingMenuId: null });
     try {
       const received = await this.api.list();
       if (generation !== this.loadGeneration || this.disposed) return;
@@ -231,7 +238,7 @@ export class ArchiveClientController {
   async preview(action: Action, ids = visibleSelection(this.state)): Promise<void> {
     if (this.state.maintenance || this.state.busy || this.state.tab === 'storage' || this.uncertainMutation || ids.length === 0) return;
     const generation = ++this.previewGeneration;
-    this.update({ loading: true, error: null, preview: null });
+    this.update({ loading: true, error: null, preview: null, pendingMenuId: null });
     try {
       const preview = await this.api.preview(action, [...new Set(ids)]);
       if (generation !== this.previewGeneration || !this.state.open || this.state.maintenance || this.disposed) return;

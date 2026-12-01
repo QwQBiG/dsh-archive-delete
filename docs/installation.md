@@ -31,7 +31,7 @@ Use the tabs and refresh control at the top of the dialog. The current operation
 
 Select up to 100 targets at a time. Select-all covers the current page, and changing the page, tab or sort clears your selection. You can keep the default order or sort largest first.
 
-DSH can release idle conversations and move them without a restart. Running tasks, pending input or another process holding a session can leave a group pending or blocked; check the result for the reason. To try a pending move again, choose **Cancel waiting and review**. This cancels the old request and opens a fresh confirmation.
+DSH can release idle conversations and move them without a restart. If a move stays pending, choose **Move to trash** again in the conversation’s sidebar menu. The dialog opens at that conversation. Choose **Cancel waiting and review** to try the move again with a fresh confirmation, or **Cancel pending move** to keep it archived. The result explains when a running task, pending input or another process blocks a move.
 
 Restored conversations return to their original workspace and stay archived. If that workspace is gone, they appear under Ungrouped. Damaged records show a notice with expandable details.
 

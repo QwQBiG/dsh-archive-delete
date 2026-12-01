@@ -17,7 +17,7 @@ const overview: Overview = {
 const preview: Preview = { id: 'preview-1', action: 'trash', expiresAt: Date.now() + 60_000, items: [{ id: 'session-1', sessionId: 'session-1', title: 'A sample conversation', memberIds: ['session-1', 'subagent-1', 'subagent-2'], sizeBytes: 1024, disposition: 'pending' }] };
 const result: BatchResult = { operationId: 'request-1', action: 'trash', items: [{ id: 'session-1', title: '<script>not html</script>', status: 'failed', message: 'Target is occupied.' }], counts: { succeeded: 0, pending: 0, skipped: 0, failed: 1 } };
 const api: ArchiveApi = { list: async () => overview, preview: async () => preview, execute: async () => result, cancelPending: async () => result };
-const viewDefaults = () => ({ sort: 'default' as const, storage: { workspaceId: '', scanning: false, result: null, error: null, cancelled: false } });
+const viewDefaults = () => ({ sort: 'default' as const, pendingMenuId: null, storage: { workspaceId: '', scanning: false, result: null, error: null, cancelled: false } });
 
 test('archive confirmation focuses on the selected data and does not expose plugin update controls', async () => {
   const controller = new ArchiveClientController(api);
@@ -54,6 +54,30 @@ test('English and Chinese dictionaries have identical keys and template fields',
   for (const key of Object.keys(en) as Array<keyof typeof en>) {
     assert.deepEqual([...en[key].matchAll(/\{([^}]+)\}/g)].map((item) => item[1]).sort(), [...zh[key].matchAll(/\{([^}]+)\}/g)].map((item) => item[1]).sort(), key);
   }
+});
+
+test('pending menu targets give the matching row the dialog focus marker and keep its checkbox clear', async () => {
+  const archived = ['First workspace', 'Second workspace'].map((workspace, index) => ({
+    ...overview.archived[0]!, id: `pending-${index}`, title: 'Duplicate title', workspace, pending: true,
+  }));
+  const controller = new ArchiveClientController({ ...api, list: async () => ({ ...overview, archived }) });
+  await controller.open('pending-1');
+  for (const language of ['en', 'zh'] as const) {
+    const t = translator(language);
+    const html = renderToStaticMarkup(<ArchiveDialogView state={controller.getSnapshot()} controller={controller} primitives={primitives} t={t} />);
+    const rows = html.split('<div class="dad-row"');
+    assert.equal(rows.length, 3);
+    assert.equal(html.match(/data-modal-autofocus/g)?.length, 1);
+    assert.ok(!rows[1]!.includes('data-menu-target'));
+    const target = rows[2]!;
+    assert.match(target, /data-selected="false" data-pending="true" data-menu-target="true"/);
+    assert.match(target, /<input type="checkbox" disabled=""/);
+    assert.ok(target.includes('Second workspace'));
+    assert.ok(target.includes(`data-modal-autofocus="" aria-label="${t('reviewPending')} · Duplicate title"`));
+    const description = target.match(/aria-describedby="([^"]+)"/)?.[1];
+    assert.ok(description && target.includes(`id="${description}"`));
+  }
+  controller.dispose();
 });
 
 test('storage tab has three keyboard-addressable tabs, explicit scan controls and no archive mutation buttons', async () => {

@@ -34,6 +34,8 @@ An error after the request may have been recorded keeps the outcome unconfirmed.
 
 If the writer remains held, the request stays pending. Choose **Cancel waiting and review** to cancel the queued request and open a new preview. Cancelling or closing that preview leaves the original logs in place. At startup, the plugin recovers interrupted operations and cancellations before checking each remaining queued move once. Changed content or an unarchived conversation ends the old request and requires a new confirmation.
 
+If two windows confirm a move for the same conversation, the first queued request owns the move. The later request skips that conversation and continues with the rest of its batch. Replaying the first request returns its recorded outcome, including a later cancellation.
+
 Cancellation records the exact queued operation IDs. If it is interrupted, startup finishes cancelling those operations; later confirmations for the same conversation remain separate. A cancellation from an older build may lack these IDs. In that case, the affected queued move stays paused until you confirm cancellation again. Other queued conversations can still proceed.
 
 ## Restore and permanent deletion
