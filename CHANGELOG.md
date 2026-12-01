@@ -6,6 +6,7 @@
 
 - Opening a pending conversation from the sidebar now takes you to its row and focuses **Cancel waiting and review**. If two windows confirm the same move, the later one shows which conversation was already queued.
 - If GitHub is unreachable or rate-limits an update check, open **Details** to see when you can try again or get the npm tarball link for a version you choose.
+- Preparing a batch move now reads the DSH conversation list once, even when you select a full page of 100 conversations.
 
 ## 0.0.8
 

@@ -250,12 +250,15 @@ export class ArchiveService implements ArchiveApi {
       const items: PreviewItem[] = []; const groups = new Map<string, SessionGroup>(); const fingerprints = new Map<string, string>();
       const occupied = new Set<string>();
       const operations = await this.store.operations();
+      let preparedInspector: Promise<DshAdapter['inspect']> | undefined;
       for (const key of ids) {
         let title = key;
         try {
           if (action === 'trash') {
             if (pendingOperation(operations, key)) throw new ArchiveError('already-pending', MESSAGE['already-pending']!);
-            const group = await this.adapter.inspect(key); title = group.title; groupReady(group);
+            preparedInspector ??= this.adapter.preparePreviewInspection?.() ?? Promise.resolve(this.adapter.inspect.bind(this.adapter));
+            const inspect = await preparedInspector;
+            const group = await inspect(key); title = group.title; groupReady(group);
             if (group.members.some(m => occupied.has(m.id))) throw new ArchiveError('overlapping-targets', 'These selections share a related session.');
             group.members.forEach(m => occupied.add(m.id)); groups.set(key, group); fingerprints.set(key, groupFingerprint(group));
             items.push({ id: key, sessionId: group.sessionId, title, memberIds: group.members.map(m => m.id),

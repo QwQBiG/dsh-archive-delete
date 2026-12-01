@@ -45,6 +45,8 @@ Archive mutation errors can carry an optional `error.uncertain` boolean:
 
 The service marks exceptions after possible durable admission as unconfirmed. A temporary refusal during replay keeps the earlier uncertainty. For older servers, `operation-failed` mutation errors are treated as unconfirmed. Read errors and recorded per-item outcomes retain their existing behavior.
 
+Each move preview reads one native session inventory on demand. It shares that inventory and its relationship indexes across the selected conversations. Confirmation takes a fresh inventory for each group before moving it.
+
 ## Data and transitions
 
 The plugin acquires the store lease before initializing its data directories. State lives under `<DSH_HOME>/archive-delete/`:

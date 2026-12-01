@@ -86,6 +86,8 @@ export interface DshAdapter {
   /** Read-only diagnostics from the latest archive listing; damaged records stay protected. */
   listIssues?(): readonly DataIssue[];
   inspect(sessionId: string): Promise<SessionGroup>;
+  /** A read-only inspector scoped to one preview. Execution always calls inspect() again. */
+  preparePreviewInspection?(): Promise<(sessionId: string) => Promise<SessionGroup>>;
   acquire(group: SessionGroup): Promise<LeaseResult>;
   /** Optional pinned host lifecycle capability. No active work or raw locks may be forced closed. */
   releaseIdle?(group: SessionGroup): Promise<boolean>;
