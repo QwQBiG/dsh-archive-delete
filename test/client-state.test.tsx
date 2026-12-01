@@ -284,6 +284,40 @@ test('closing or reopening during pending cancellation cannot resurrect its revi
   }
 });
 
+test('a superseded pending review preserves a later page and selection in the archived tab', async () => {
+  const original = overview();
+  for (let i = 0; i < PAGE_SIZE; i++) original.archived.push({ ...original.archived[0]!, id: `other-${i}` });
+  const current = structuredClone(original);
+  current.archived.find(item => item.id === 'pending-c')!.pending = false;
+  const reviewStarted = deferred<void>();
+  const reviewList = deferred<Overview>();
+  let lists = 0;
+  const previews: string[][] = [];
+  const controller = new ArchiveClientController(api({
+    list: async () => {
+      if (++lists === 1) return original;
+      if (lists === 2) { reviewStarted.resolve(); return reviewList.promise; }
+      return current;
+    },
+    cancelPending: async (ids, requestId) => cancelled(ids[0]!, requestId),
+    preview: async (action, ids) => { previews.push(ids); return preview(action); },
+  }));
+  await controller.open();
+  const reviewing = controller.reviewPending('pending-c');
+  await reviewStarted.promise;
+  await controller.refresh();
+  controller.setPage(1);
+  const selected = current.archived[PAGE_SIZE]!.id;
+  controller.toggle(selected);
+  reviewList.resolve(original);
+  await reviewing;
+  assert.equal(controller.getSnapshot().page, 1);
+  assert.deepEqual(controller.getSnapshot().selected, [selected]);
+  assert.deepEqual(previews, []);
+  assert.equal(controller.getSnapshot().result?.items[0]?.status, 'cancelled');
+  controller.dispose();
+});
+
 test('an uncertain pending cancellation retries the same request before offering fresh consent', async () => {
   const current = overview(); const cancellations: Array<[string[], string]> = []; const previews: string[][] = []; let executes = 0;
   const controller = new ArchiveClientController(api({
@@ -437,6 +471,46 @@ test('a late pending menu lookup cannot target a closed or reopened dialog', asy
     assert.equal(controller.getSnapshot().open, reopen);
     assert.equal(controller.getSnapshot().pendingMenuId, null);
     assert.deepEqual(controller.getSnapshot().selected, reopen ? ['archive-b'] : []);
+  }
+});
+
+for (const firstReply of ['menu', 'refresh']) test(`a superseded menu lookup yields to the newer refresh when ${firstReply} replies first`, async () => {
+  for (const sessionId of ['pending-c', 'archive-a']) {
+    const original = overview();
+    const current = overview();
+    current.archived.find(item => item.id === 'pending-c')!.pending = false;
+    const menuList = deferred<Overview>();
+    const newList = deferred<Overview>();
+    const lists = [Promise.resolve(original), menuList.promise, newList.promise];
+    const previews: string[][] = [];
+    const controller = new ArchiveClientController(api({
+      list: () => lists.shift()!,
+      preview: async (_action, ids) => { previews.push(ids); return preview(); },
+    }));
+    await controller.open();
+    const menu = controller.open(sessionId);
+    const refreshing = controller.refresh();
+    if (firstReply === 'menu') {
+      menuList.resolve(original);
+      await menu;
+      assert.equal(controller.getSnapshot().pendingMenuId, null);
+      assert.deepEqual(controller.getSnapshot().selected, []);
+      newList.resolve(current);
+      await refreshing;
+    } else {
+      newList.resolve(current);
+      await refreshing;
+      controller.setTab('trash');
+      controller.toggle('trash-a');
+      menuList.resolve(original);
+      await menu;
+      assert.equal(controller.getSnapshot().tab, 'trash');
+      assert.deepEqual(controller.getSnapshot().selected, ['trash-a']);
+    }
+    assert.deepEqual(previews, []);
+    assert.equal(controller.getSnapshot().preview, null);
+    assert.equal(controller.getSnapshot().pendingMenuId, null);
+    controller.dispose();
   }
 });
 
