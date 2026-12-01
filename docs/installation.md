@@ -43,7 +43,7 @@ Choose **Scan DSH storage**, or pick a registered workspace and choose **Scan se
 
 The summary shows the measured total and flags partial results. Expand a category or the workspace's **File types**, **Largest files** or **Top-level folders** sections to see what uses the space. Expand **Statistics details** for scan notes.
 
-A DSH scan covers the host's configured storage locations and excludes registered project directories. To inspect a project, select its workspace instead. When you scan the same location again, the previous result and timestamp stay visible until the new result is ready. If you cancel or the scan fails, that result remains marked as an earlier observation. Choosing a different scope clears it.
+A DSH scan covers the host's configured storage locations and excludes registered project directories. To inspect a project, select its workspace instead. If the workspace contains the DSH data directory, the scan excludes that directory from the project total. When you scan the same location again, the previous result and timestamp stay visible until the new result is ready. If you cancel or the scan fails, that result remains marked as an earlier observation. Choosing a different scope clears it.
 
 Sizes use the logical length of each file. The overall total counts verified duplicate paths and hard links once. Category totals may overlap, so they should not be added together. A scan covers up to 50,000 entries, 32 directory levels and about 5 seconds of work; limits and access problems appear as partial coverage and skipped entries. Storage inspection is read-only. File types describe the layout and format of files; their contents determine their purpose.
 
