@@ -20,6 +20,35 @@ async function fixture(t: TestContext) {
 
 const posixOnly = { skip: process.platform === 'win32' };
 
+test('workspace selection rejects the physical DSH home and still allows its registered project', async t => {
+  const f = await fixture(t);
+  f.ctx.dshHomePath = () => join(f.alias, 'host');
+  f.records.set('host', { record: { path: f.home, title: 'Host' } });
+  await assert.rejects(getStorageSources(f.ctx, 'host'), { code: 'unsafe-workspace' });
+
+  const project = join(f.home, 'workspaces', 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'project-only.bin'), Buffer.alloc(11));
+  f.records.set('project', { record: { path: project, title: 'Project' } });
+  const usage = await scanStorage(await getStorageSources(f.ctx, 'project'));
+  assert.equal(usage.complete, true);
+  assert.equal(usage.fileBytes, 11);
+  assert.deepEqual(usage.categories[0]?.largestFiles.map(file => file.relativePath), ['project-only.bin']);
+});
+
+test('workspace accounting excludes the whole nested DSH home when its configured path uses an alias', async t => {
+  const f = await fixture(t);
+  f.ctx.dshHomePath = () => join(f.alias, 'host');
+  f.records.set('project', { record: { path: f.physical, title: 'Project' } });
+  await writeFile(join(f.home, 'uncategorized-host.bin'), Buffer.alloc(100));
+  await writeFile(join(f.physical, 'project-only.bin'), Buffer.alloc(11));
+  const usage = await scanStorage(await getStorageSources(f.ctx, 'project'));
+  assert.equal(usage.complete, true);
+  assert.equal(usage.fileBytes, 11);
+  assert.equal(usage.categories[0]?.counters.excluded, 1);
+  assert.deepEqual(usage.categories[0]?.largestFiles.map(file => file.relativePath), ['project-only.bin']);
+});
+
 test('DSH host scans exclude registered canonical projects below an aliased DSH home', posixOnly, async t => {
   const f = await fixture(t); const project = join(f.home, 'workspaces', 'registered'); await mkdir(project, { recursive: true });
   await writeFile(join(project, 'project-only.bin'), Buffer.alloc(123));
@@ -31,13 +60,13 @@ test('DSH host scans exclude registered canonical projects below an aliased DSH 
   assert.equal((await readFile(join(project, 'project-only.bin'))).length, 123);
 });
 
-test('canonical project exclusions also recognize a registered ancestor alias', posixOnly, async t => {
+test('canonical project exclusions also recognize a registered ancestor alias', async t => {
   const f = await fixture(t); const project = join(f.home, 'workspaces', 'registered'); await mkdir(project, { recursive: true });
   await writeFile(join(project, 'project-only.bin'), Buffer.alloc(123));
   f.records.set('project', { record: { path: join(f.alias, 'host', 'workspaces', 'registered'), title: 'Project' } });
   const result = await scanStorage(await getStorageSources(f.ctx));
   assert.equal(result.fileBytes, 0); assert.deepEqual(result.categories.find(category => category.id === 'other')!.largestFiles, []);
-  await assert.rejects(getStorageSources(f.ctx, 'project'), { code: 'unsafe-workspace' });
+  await assert.rejects(getStorageSources(f.ctx, 'project'), { code: process.platform === 'win32' ? 'unsafe-path' : 'unsafe-workspace' });
 });
 
 test('custom nested storage owners use physical containment without duplicate parent-category bytes', posixOnly, async t => {
@@ -87,9 +116,10 @@ test('configured parent and child owners outside DSH home remain separate throug
   assert.equal(roots.find(item => item.id === 'attachments')!.path, join(f.alias, 'external'));
 });
 
-test('resolving exclusions does not turn a linked root into a permitted directory', posixOnly, async t => {
+test('resolving exclusions does not turn a linked root into a permitted directory', async t => {
   const f = await fixture(t); await writeFile(join(f.home, 'own.bin'), Buffer.alloc(7));
-  const linkedHome = join(f.root, 'home-link'); await symlink(f.home, linkedHome, 'dir'); f.ctx.dshHomePath = () => linkedHome;
+  const linkedHome = join(f.root, 'home-link');
+  await symlink(f.home, linkedHome, process.platform === 'win32' ? 'junction' : 'dir'); f.ctx.dshHomePath = () => linkedHome;
   const roots = await getStorageSources(f.ctx); assert.equal(roots.find(item => item.id === 'other')!.path, linkedHome);
   const result = await scanStorage(roots);
   assert.equal(result.categories.find(category => category.id === 'other')!.status, 'unavailable');

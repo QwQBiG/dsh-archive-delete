@@ -442,7 +442,7 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
   const sourcePaths = (item: UsageRoot): string[] => item.path
     ? [item.path, ...(item.sqliteSidecars ? SQLITE_SIDECAR_SUFFIXES.map(suffix => `${item.path}${suffix}`) : [])] : [];
   const configuredPaths = roots.flatMap(sourcePaths);
-  const assignExclusions = async (projects: string[] = []): Promise<void> => {
+  const assignExclusions = async (projects: string[]): Promise<void> => {
     const candidates = [...new Set([...configuredPaths, ...projects])];
     const physical = new Map(await Promise.all(candidates.map(async path => [path, await observedPath(path)] as const)));
     for (const item of roots) if (item.path && !item.file) {
@@ -459,29 +459,28 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
       else delete item.excludePaths;
     }
   };
-  await assignExclusions();
-  const protectedPaths = [pluginRoot, ...roots.filter(item => item.id !== 'other').flatMap(sourcePaths)]
+  const internalPaths = [pluginRoot, ...roots.filter(item => item.id !== 'other').flatMap(sourcePaths)]
     .filter((path): path is string => path !== undefined);
-  const isInternal = (path: string, boundary: string) => samePath(path, boundary) || isWithin(boundary, path);
-  const userHome = resolve(homedir());
-  const protectedWorkspace = (path: string) => samePath(path, parse(path).root) || samePath(path, userHome) || isWithin(path, userHome)
-    || (home !== undefined && samePath(path, home)) || protectedPaths.some(boundary => isInternal(path, boundary));
+  const withPhysicalPaths = async (paths: string[]) => {
+    const physical = await Promise.all(paths.map(observedPath));
+    return [...new Set([...paths, ...physical])];
+  };
+  const [internalRoots, hostHomes, userHomes] = await Promise.all([
+    withPhysicalPaths(internalPaths), withPhysicalPaths(home ? [home] : []), withPhysicalPaths([resolve(homedir())]),
+  ]);
+  const protectedWorkspace = (path: string) => samePath(path, parse(path).root)
+    || userHomes.some(user => samePath(path, user) || isWithin(path, user))
+    || hostHomes.some(host => samePath(path, host))
+    || internalRoots.some(boundary => samePath(path, boundary) || isWithin(boundary, path));
   if (workspaceId === undefined) {
     // Registered project folders require an explicit workspace scan even when
     // they live below DSH_HOME. Metadata enumeration does not read the project.
-    const physicalBoundaries = await Promise.all(protectedPaths.map(observedPath));
-    const physicalHome = home === undefined ? undefined : await observedPath(home);
-    const physicalUserHome = await observedPath(userHome);
     const projectCandidates = getStorageWorkspaces(ctx).flatMap(workspace => {
       const path = storagePath(registeredStorageWorkspace(ctx, workspace.id)?.path);
       return path && !protectedWorkspace(path) ? [path] : [];
     });
     const projects = (await Promise.all(projectCandidates.map(async path => {
-      const physical = await observedPath(path);
-      const protectedPhysical = samePath(physical, parse(physical).root) || samePath(physical, physicalUserHome)
-        || isWithin(physical, physicalUserHome) || (physicalHome !== undefined && samePath(physical, physicalHome))
-        || physicalBoundaries.some(boundary => isInternal(physical, boundary));
-      return protectedPhysical ? [] : [path];
+      return protectedWorkspace(await observedPath(path)) ? [] : [path];
     }))).flat();
     await assignExclusions(projects);
     return roots;
@@ -493,25 +492,19 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
   if (!selectedPath) throw new ArchiveError('unsafe-workspace', 'The selected workspace does not have a safe absolute path.');
   if (protectedWorkspace(selectedPath))
     throw new ArchiveError('unsafe-workspace', 'Select a project directory outside protected host storage.');
-  const exclusions = [...protectedPaths, ...(home ? [home] : [])].filter(path => isWithin(selectedPath, path));
   try {
     const entry = await lstat(selectedPath);
     if (entry.isSymbolicLink() || !entry.isDirectory()) throw new ArchiveError('unsafe-workspace', 'The selected workspace must be a plain project directory.');
     const canonical = await realpath(selectedPath);
     await assertCanonicalStoragePath(selectedPath, canonical);
     if (!samePath(selectedPath, canonical)) throw new ArchiveError('unsafe-workspace', 'The selected workspace path redirects through a symbolic link.');
-    for (const path of protectedPaths) {
-      let boundary = path;
-      try { boundary = await realpath(path); } catch { /* Keep the registered lexical boundary when absent. */ }
-      if (isInternal(canonical, boundary)) throw new ArchiveError('unsafe-workspace', 'The selected workspace is inside protected host storage.');
-      if (isWithin(canonical, boundary)) exclusions.push(boundary);
-    }
   } catch (error) {
     // A missing project is reported as missing by the scanner, never created.
     if (code(error) !== 'ENOENT') throw error;
   }
   const current = registeredStorageWorkspace(ctx, workspaceId);
   if (!current || current.path !== selected.path) throw new ArchiveError('workspace-changed', 'The selected workspace changed. Select it again and rescan.');
+  const exclusions = [...internalRoots, ...hostHomes].filter(path => isWithin(selectedPath, path));
   const excludePaths = [...new Set(exclusions)].filter(path => !exclusions.some(parent => parent !== path && isWithin(parent, path)));
   return [{ id: 'workspace', kind: 'workspace', label: selected.title, path: selectedPath, readOnly: true,
     ...(excludePaths.length ? { excludePaths } : {}) }];
