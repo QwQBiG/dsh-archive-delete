@@ -14,8 +14,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=desktop-ui">
-    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=desktop-ui" alt="在 DSH 桌面端将会话移入回收站、恢复会话，并扫描工作区存储" width="900">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.9">
+    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=0.0.9" alt="在 DSH 桌面端将两条会话移入回收站、恢复两条会话，并扫描工作区存储" width="900">
   </picture>
 </p>
 
@@ -23,25 +23,21 @@
 
 ## 安装
 
-**v0.0.8** 支持 macOS 和 Windows 上使用 JSONL 存储的 **DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3 和 0.2.2-rc.5**。打开 DSH 桌面端的 **插件 → 添加插件**，粘贴下方的预编译安装包地址。
+在 DSH 桌面端打开 **插件 → 添加插件**，粘贴安装包地址：
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
-已安装的用户可以在插件详情里选择 **查看并升级 → 确认升级**。如果提示重启，请完全退出 DSH 再打开。如果已安装的插件被标为不兼容，或没有更新按钮，请在 **插件 → 添加插件** 粘贴上方地址。 [安装和排错](docs/installation.zh-CN.md)
+已安装旧版？在插件详情点 **检查更新 → 查看并升级**，核对版本后确认。GitHub 连接超时时，也可以把 [npm 安装包链接](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz) 粘贴到 **添加插件**。
 
-如果桌面端升级后提示插件不兼容，或插件管理器找不到内置 pnpm，见 [升级 DSH 桌面端后](docs/installation.zh-CN.md#升级-dsh-桌面端后)。
+**适用版本**　macOS、Windows · JSONL · DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5。[安装与排错](docs/installation.zh-CN.md)
 
-## 能做什么
+## 管理归档与存储
 
-| 你想做的事 | 从哪里开始 |
-| --- | --- |
-| **批量清理归档会话** | 从归档会话的菜单选 **移入回收站**，也可以打开 **管理归档、回收站与存储** 批量选择。按大小排序可先找到占用较多的会话。专属子代理会随主会话一起移动。 |
-| **恢复或永久清除** | 在 **回收站** 恢复会话到原工作区，或者确认后永久清除。展开 **最近永久删除** 可查看已完成的清除记录。 |
-| **看看空间都占在哪** | 在 **存储概览** 扫描 DSH 或工作区，查看文件类型、大文件和一级目录。扫描只读取文件信息。 |
-
-回收站内容会保留到你恢复或清除为止，卸载插件后也会保留。如果会话还在等待 DSH 处理，可在 **已归档** 选择 **取消等待并重新核对** 再试。 [回收站与恢复说明](docs/operations.zh-CN.md)
+- **移入回收站。** 在已归档会话的菜单里选 **移入回收站**。批量处理时，打开插件详情里的 **管理归档、回收站与存储**，按大小排序并勾选会话。底栏会显示所选记录的估算大小，确认页可核对随主会话一起移动的专属子代理。
+- **恢复或释放空间。** 在 **回收站** 里可以把会话恢复到原工作区，也可以永久清除所选日志。回收站会一直保留到你决定如何处理。[回收站与恢复](docs/operations.zh-CN.md)
+- **找出占空间的目录。** 在 **存储概览** 选工作区并开始扫描，总量下方会列出占用最大的三项。一级目录各算一项，根目录里的文件合算一项。展开可查看其余位置、大文件和文件类型。
 
 ## 界面预览
 
@@ -50,19 +46,19 @@ https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh
 
 **归档会话菜单**
 
-![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=desktop-ui)
+![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=0.0.9)
 
 **已归档**
 
-![DSH 桌面端归档列表里的三条示例会话](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=desktop-ui)
+![已勾选两条归档会话，底栏显示数量和估算大小](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.9)
 
 **回收站**
 
-![回收站中已选中的会话和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=desktop-ui)
+![回收站中已选中的两条会话、实测总大小和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=0.0.9)
 
 **工作区存储**
 
-![工作区扫描完成后显示总大小，并展开文件类型](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=desktop-ui)
+![工作区扫描总量，以及占用最大的三个目录、大小和占比](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=0.0.9)
 
 </details>
 

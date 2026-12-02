@@ -14,8 +14,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=desktop-ui">
-    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-en.gif?view=desktop-ui" alt="DSH Desktop demo of moving a conversation to trash, restoring it, and scanning workspace storage" width="900">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.9">
+    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-en.gif?view=0.0.9" alt="DSH Desktop demo of moving two conversations to trash, restoring them, and scanning workspace storage" width="900">
   </picture>
 </p>
 
@@ -23,25 +23,21 @@
 
 ## Install
 
-**v0.0.8** supports **DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3 and 0.2.2-rc.5** on macOS and Windows with JSONL storage. Open **Plugins → Add plugin** in DSH Desktop and paste the prebuilt package URL below.
+In DSH Desktop, open **Plugins → Add plugin** and paste the package URL.
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
-Already installed? Open the plugin details and choose **Review update → Confirm upgrade**. If DSH asks you to restart, quit the app fully and reopen it. If the installed plugin is marked incompatible or has no update button, use the URL above in **Plugins → Add plugin**. [Installation and troubleshooting](docs/installation.md)
+Already installed? In plugin details, choose **Check → Review update** and confirm the version. If GitHub times out, paste the [npm package URL](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz) into **Add plugin**.
 
-If a Desktop update marks the plugin incompatible or the manager cannot find its bundled pnpm, see [After upgrading DSH Desktop](docs/installation.md#after-upgrading-dsh-desktop).
+**Compatibility**　macOS and Windows · JSONL · DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3 and 0.2.2-rc.5. [Installation and troubleshooting](docs/installation.md)
 
-## What you can do
+## Manage archives and storage
 
-| Task | Where to start |
-| --- | --- |
-| **Clear archived conversations in batches** | Choose **Move to trash** from an archived conversation’s menu, or select several in **Manage archives, trash and storage**. Use the size sort to find larger conversations. Dedicated subagents move with their conversation. |
-| **Restore or permanently delete** | Open **Trash** to restore a conversation to its original workspace or confirm permanent deletion. Expand **Recent permanent deletions** to see completed deletions. |
-| **See what takes up space** | Open **Storage overview** and scan DSH or a workspace. Inspect file types, large files and top-level folders. Scans are read-only. |
-
-Trash stays until you restore or delete it, including after uninstalling the plugin. For a move that is waiting on DSH, choose **Cancel waiting and review** in **Archived** to try again. [How trash and restore work](docs/operations.md)
+- **Move conversations to trash.** Choose **Move to trash** in an archived conversation’s menu. For a batch, open **Manage archives, trash and storage** in plugin details, sort by size and select the conversations. The footer estimates the size of your selection. The confirmation also lists the dedicated subagents that will move with them.
+- **Restore or free space.** Open **Trash** to restore a conversation to its original workspace or permanently delete the selected logs. Entries stay in trash until you decide what to do with them. [Trash and recovery](docs/operations.md)
+- **Find what takes up space.** In **Storage overview**, select a workspace and start a scan. Below the total, you’ll see the three largest locations. Each top-level folder has its own row, and files at the root are grouped together. Expand the remaining locations, largest files or file types for a closer look.
 
 ## Preview
 
@@ -50,19 +46,19 @@ Trash stays until you restore or delete it, including after uninstalling the plu
 
 **Archived session menu**
 
-![Archived session menu with a trash icon beside Move to trash](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archive-menu.png?view=desktop-ui)
+![Archived session menu with a trash icon beside Move to trash](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archive-menu.png?view=0.0.9)
 
 **Archived conversations**
 
-![DSH Desktop archive list with three sample conversations](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=desktop-ui)
+![Two archived conversations selected, with the count and estimated size in the footer](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.9)
 
 **Trash**
 
-![A selected conversation in the trash with the restore action visible](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-trash.png?view=desktop-ui)
+![Two selected conversations in trash with their measured total and the restore action](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-trash.png?view=0.0.9)
 
 **Workspace storage**
 
-![A completed workspace scan with the size total and file types expanded](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-storage.png?view=desktop-ui)
+![The workspace storage total followed by the three largest folders, their sizes and shares](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-storage.png?view=0.0.9)
 
 </details>
 

@@ -9,7 +9,7 @@ Use official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5** o
 Open **Plugins → Add plugin**, enter this URL, and enable the plugin:
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
 The Release package is ready to use. If DSH asks for a restart, fully quit and reopen it: use **⌘Q / Quit** on macOS or **Exit/Quit** on Windows. If DSH stays in the Windows tray, quit from its tray menu too.
@@ -20,8 +20,6 @@ Install the plugin in the profile you use. Desktop normally uses `desktop`, whil
 
 Open **Manage archives, trash and storage** in plugin details, or **Move to trash** in an archived conversation's menu.
 
-Use the tabs and refresh control at the top of the dialog. The current operation result and alerts that need attention appear above the list.
-
 | View | Action |
 | --- | --- |
 | Archived | Select conversations, review their subagents and confirm the move to trash |
@@ -29,7 +27,7 @@ Use the tabs and refresh control at the top of the dialog. The current operation
 | Trash | Restore selected conversations, or choose **Delete permanently** and confirm separately |
 | Storage overview | Scan DSH or a selected workspace |
 
-Select up to 100 targets at a time. Select-all covers the current page, and changing the page, tab or sort clears your selection. You can keep the default order or sort largest first.
+The footer estimates the size of selected archive rows and shows the measured size for trash entries. The confirmation shows the scope including dedicated subagents. Select up to 100 targets at a time. Select-all covers the current page, and changing the page, tab or sort clears your selection. You can keep the default order or sort largest first.
 
 DSH can release idle conversations and move them without a restart. If a move stays pending, choose **Move to trash** again in the conversation’s sidebar menu. The dialog opens at that conversation. Choose **Cancel waiting and review** to try the move again with a fresh confirmation, or **Cancel pending move** to keep it archived. The result explains when a running task, pending input or another process blocks a move.
 
@@ -41,7 +39,7 @@ Trash stays until you clear it. Permanent deletion removes the selected conversa
 
 Choose **Scan DSH storage**, or pick a registered workspace and choose **Scan selected workspace**. Scanning starts when you press the button. Use **Refresh workspace list** to update the choices or **Cancel scan** to stop a scan.
 
-The summary shows the measured total and flags partial results. Expand a category or the workspace's **File types**, **Largest files** or **Top-level folders** sections to see what uses the space. Expand **Statistics details** for scan notes.
+A completed scan shows the measured total. For a workspace, the three largest locations appear underneath, with their share of measured path bytes. Each top-level folder has its own row. Files at the root share one row. Expand the remaining locations, file types or largest files to inspect them. If the scan was partial, **Statistics details** shows what was skipped.
 
 A DSH scan covers the host's configured storage locations and excludes registered project directories. To inspect a project, select its workspace instead. If the workspace contains the DSH data directory, the scan excludes that directory from the project total. When you scan the same location again, the previous result and timestamp stay visible until the new result is ready. If you cancel or the scan fails, that result remains marked as an earlier observation. Choosing a different scope clears it.
 
@@ -61,10 +59,10 @@ If GitHub times out, is unreachable or limits requests, open **Details** to see 
 2. Enter that version number in **Details** and follow the download link to save its `.tgz` file.
 3. In the same profile, open **Plugins → Add plugin** and paste the file’s full path. You can also copy the download link’s address into **Add plugin**. After installation, check the running version in plugin details.
 
-On an older plugin that lacks the npm download field, you can paste the tarball URL directly into **Add plugin**. This URL upgrades v0.0.7 to v0.0.8 on the DSH Desktop versions listed above.
+On an older plugin that lacks the npm download field, you can paste the tarball URL directly into **Add plugin**. This URL upgrades v0.0.8 to v0.0.9 on the DSH Desktop versions listed above.
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.8.tgz
+https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz
 ```
 
 ### Installation status
@@ -90,7 +88,7 @@ Daily checks run while a compatible plugin is loaded. If DSH blocks the plugin a
 For everyday use, install through the Desktop plugin manager. If you manage the Desktop profile through the CLI, quit DSH first:
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
 Check `<DSH_HOME>/profiles/desktop/package.json`. `dsh.profile.bundles` must contain the package name once. Add the entry if the CLI only installed the dependency, preserving the other fields:
@@ -112,7 +110,7 @@ Start DSH and open the management dialog. If a standalone CLI rejects the reserv
 To check that the plugin has loaded, open its management dialog and look for a running component in the plugin details. A successful startup also writes this log line:
 
 ```text
-[archive-delete] v0.0.8 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.9 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 If the plugin does not load, Doctor can check profile registration, package files, the host version and storage access. Use Node 24+ and substitute your actual home, profile and runtime paths:
@@ -146,15 +144,15 @@ Remove this package's entry from the same profile's `dsh.profile.bundles` if it 
 
 ## Download checksum
 
-To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz.sha256) beside a downloaded package:
+To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz.sha256) beside a downloaded package:
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.8.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.8.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.8.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.9.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
 ```
 
 ## Troubleshooting
