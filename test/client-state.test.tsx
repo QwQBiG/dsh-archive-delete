@@ -77,6 +77,34 @@ test('size sorting is immutable and changing sort clears the page, preview and v
   assert.deepEqual(current.trash.map(item => item.id), ['trash-a', 'trash-large']);
 });
 
+test('size-sorted selection reuses the displayed order until the next overview arrives', async () => {
+  const current = overview();
+  let sizeReads = 0;
+  let firstSize = 10;
+  current.archived = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+    id: String(index), title: String(index), workspace: 'QA', descendantCount: 0,
+    get sizeBytes() { sizeReads++; return index === 0 ? firstSize : index; },
+  }));
+  const controller = new ArchiveClientController(api({ list: async () => current }));
+  await controller.open();
+  controller.setSort('size-desc');
+  controller.selectAll(true);
+  const initialReads = sizeReads;
+  assert.ok(initialReads > 0);
+  assert.equal(controller.getSnapshot().selected[0], String(PAGE_SIZE));
+  controller.toggle(String(PAGE_SIZE));
+  controller.setPage(1);
+  controller.selectAll(true);
+  assert.equal(sizeReads, initialReads);
+  firstSize = 1000;
+  await controller.refresh();
+  controller.setPage(0);
+  controller.selectAll(true);
+  assert.ok(sizeReads > initialReads);
+  assert.equal(controller.getSnapshot().selected[0], '0');
+  controller.dispose();
+});
+
 test('storage is a read-only tab: no scan on open, no selection and workspace scans require an explicit registered ID', async () => {
   const requests: Array<string | undefined> = [];
   const current = { ...overview(), storageWorkspaces: storageOverview().workspaces };

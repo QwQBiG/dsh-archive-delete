@@ -215,7 +215,7 @@ test('confirmation explains descendants, delayed movement, and retained data in 
     const html = renderToStaticMarkup(<PreviewContent preview={preview} t={translator(language)} />);
     assert.match(html, /A sample conversation/);
     assert.match(html, /3/);
-    assert.ok(html.includes(translator(language)('pendingHint')));
+    assert.ok(html.includes(translator(language)('previewPendingHint')));
     assert.ok(html.includes(language === 'en' ? 'Shared attachments' : '共享附件'));
     assert.ok(html.includes(language === 'en' ? 'project files' : '项目文件'));
   }
@@ -269,7 +269,56 @@ test('successful result details stay compact and page controls expose only curre
   assert.ok(html.includes('Title 100'));
   assert.ok(!html.includes('Title 99'));
   assert.ok(html.includes('data-selected="true"'));
-  assert.ok(html.includes('Select all (1)'));
+  assert.ok(html.includes('Select this page (1)'));
+});
+
+test('selection size tracks eligible rows on this page and distinguishes archive estimates from measured trash entries', async () => {
+  const archived = Array.from({ length: 101 }, (_, index) => ({
+    ...overview.archived[0]!, id: `s-${index}`, sizeBytes: index === 100 ? 1024 : 8,
+    pending: index === 99,
+  }));
+  const trash = [
+    { id: 't1', sessionId: 'a', title: 'First', sizeBytes: 1024, memberCount: 2, trashedAt: 10 },
+    { id: 't2', sessionId: 'b', title: 'Second', sizeBytes: 512, memberCount: 1, trashedAt: 11 },
+  ];
+  const controller = new ArchiveClientController({ ...api, list: async () => ({ ...overview, archived, trash }) });
+  await controller.open();
+  for (const language of ['en', 'zh'] as const) {
+    const t = translator(language);
+    const render = () => renderToStaticMarkup(<ArchiveDialogView state={controller.getSnapshot()} controller={controller} primitives={primitives} t={t} />);
+    const footer = () => render().split('<footer>')[1]!;
+    controller.setTab('archived');
+    controller.selectAll(true);
+    assert.ok(footer().includes(t('selected', { n: 99 })));
+    assert.ok(footer().includes(t('estimatedSize', { size: '792 B' })));
+    assert.ok(render().includes(t('selectPage', { n: 99 })));
+    assert.ok(render().includes(t('clearSelection')));
+    controller.setPage(1);
+    assert.ok(footer().includes(t('selected', { n: 0 })));
+    assert.ok(!render().includes(t('clearSelection')));
+    controller.selectAll(true);
+    assert.ok(footer().includes(t('estimatedSize', { size: '1.0 KiB' })));
+    controller.setTab('trash');
+    controller.selectAll(true);
+    assert.ok(footer().includes(t('selected', { n: 2 })));
+    assert.ok(footer().includes('1.5 KiB'));
+    assert.ok(!footer().includes(t('estimatedSize', { size: '1.5 KiB' })));
+  }
+  controller.dispose();
+});
+
+test('a protected preview shows the reason without presenting an unmeasured group as zero bytes', () => {
+  for (const language of ['en', 'zh'] as const) {
+    const t = translator(language);
+    const item = { ...preview.items[0]!, memberIds: [], sizeBytes: 0, disposition: 'blocked' as const, code: 'busy', message: 'In use' };
+    const html = renderToStaticMarkup(<PreviewContent preview={{ ...preview, items: [item] }} t={t} />);
+    assert.ok(html.includes(t('reasonBusy')));
+    assert.ok(!html.includes(t('previewSize')));
+    assert.ok(!html.includes('0 B'));
+    const ready = renderToStaticMarkup(<PreviewContent preview={{ ...preview, items: [{ ...item, disposition: 'ready' }] }} t={t} />);
+    assert.ok(ready.includes(t('previewSize')));
+    assert.ok(ready.includes('0 B'));
+  }
 });
 
 test('unsupported hosts retain a readable interface while mutation controls are disabled', () => {
@@ -467,7 +516,9 @@ test('confirmation separates eligible and protected targets and visibly marks pe
   for (const language of ['en', 'zh'] as const) {
     const t = translator(language);
     const html = renderToStaticMarkup(<ArchiveDialogView state={{ ...controller.getSnapshot(), preview: mixed }} controller={controller} primitives={primitives} t={t} />);
-    assert.ok(html.includes(t('previewDisposition', { ready: 1, pending: 1, blocked: 1 })));
+    for (const key of ['previewReady', 'previewPending', 'previewBlocked'] as const) assert.ok(html.includes(t(key, { n: 1 })));
+    assert.match(html, /<dd>2\.0 KiB<\/dd>/);
+    assert.match(html, /<dd>6<\/dd>/);
     assert.match(html, /class="dad-danger-confirm"/);
     const expired = renderToStaticMarkup(<ArchiveDialogView state={{ ...controller.getSnapshot(), preview: { ...mixed, expiresAt: 0 } }} controller={controller} primitives={primitives} t={t} />);
     assert.ok(expired.includes(t('previewExpired')));
@@ -567,7 +618,7 @@ test('workspace storage highlights recognized file types and large files, with d
     assert.ok(html.indexOf('dad-storage-kinds') < html.indexOf('dad-storage-scan-details'));
     assert.ok(html.includes('folder-0/sample.bin'));
     assert.ok(html.includes('folder-8/sample.bin'));
-    assert.equal(html.match(/<details class="dad-info"><summary>/g)?.length, 3);
+    assert.equal(html.match(/<details class="dad-info"><summary>/g)?.length, 2);
     assert.match(html, /<details class="dad-storage-scan-details dad-storage-details"><summary>/);
     assert.ok(html.indexOf(t('storageMetric')) > html.indexOf('dad-storage-scan-details'));
     assert.ok(!html.includes(t('storageSource')));
@@ -578,6 +629,61 @@ test('workspace storage highlights recognized file types and large files, with d
   zeroFiles.categories[0]!.fileBytes = 0; zeroFiles.categories[0]!.uniqueFileCount = 1;
   const zeroHtml = renderToStaticMarkup(<StorageResultContent result={zeroFiles} t={translator('en')} />);
   assert.ok(zeroHtml.includes('dad-storage-kinds')); assert.ok(zeroHtml.includes('0 B'));
+});
+
+test('workspace folder rankings expose the three largest entries and use measured path bytes for their shares', () => {
+  const result = storageResult();
+  const project = result.categories[0]!;
+  project.fileBytes = 2000;
+  project.referencedBytes = 4000;
+  project.directories = [
+    { relativePath: '.', fileBytes: 400, fileCount: 2 },
+    { relativePath: 'docs', fileBytes: 1, fileCount: 1 },
+    { relativePath: 'build', fileBytes: 2000, fileCount: 2 },
+    { relativePath: 'cache', fileBytes: 1200, fileCount: 1 },
+  ];
+  for (const language of ['en', 'zh'] as const) {
+    const t = translator(language);
+    const html = renderToStaticMarkup(<StorageResultContent result={result} t={t} />);
+    const ranking = html.split('class="dad-folder-ranking"')[1]!.split('</section>')[0]!;
+    const [visible, more] = ranking.split('<details');
+    assert.ok(visible!.includes(t('storageDirectoryShare', { size: '3.9 KiB' })));
+    assert.match(visible!, />build<.*?>50%<.*?>cache<.*?>30%</);
+    assert.ok(visible!.includes(t('storageRootFiles')));
+    assert.ok(!visible!.includes('>docs<'));
+    assert.ok(more!.includes(t('storageDirectoryMore', { n: 1 })));
+    assert.match(more!, />docs<.*?>&lt;0\.1%</);
+    assert.ok(ranking.includes(t('storageDirectoryMetric')));
+    assert.ok(html.includes(t('storagePartial')));
+  }
+});
+
+test('workspace folder rankings keep measured zero-byte entries without rendering a percentage of zero', () => {
+  const result = storageResult();
+  const project = result.categories[0]!;
+  project.fileBytes = 0;
+  project.referencedBytes = 0;
+  project.directories = [{ relativePath: 'empty-logs', fileBytes: 0, fileCount: 1 }];
+  const html = renderToStaticMarkup(<StorageResultContent result={result} t={translator('en')} />);
+  const ranking = html.split('class="dad-folder-ranking"')[1]!.split('</section>')[0]!;
+  assert.match(ranking, /empty-logs.*?>0 B</);
+  assert.doesNotMatch(ranking, /%|dad-folder-track|<details/);
+});
+
+test('folder sizes stay visible when the path total cannot support a percentage', () => {
+  const result = storageResult();
+  const project = result.categories[0]!;
+  project.directories = [
+    { relativePath: 'one', fileBytes: 1000, fileCount: 1 },
+    { relativePath: 'two', fileBytes: 1000, fileCount: 1 },
+  ];
+  for (const total of [null, 1500, Number.MAX_SAFE_INTEGER]) {
+    project.referencedBytes = total;
+    const html = renderToStaticMarkup(<StorageResultContent result={result} t={translator('en')} />);
+    const ranking = html.split('class="dad-folder-ranking"')[1]!.split('</section>')[0]!;
+    assert.ok(ranking.includes('1000 B'));
+    assert.doesNotMatch(ranking, /%|dad-folder-track/);
+  }
 });
 
 test('host storage keeps nonzero locations prominent and groups empty or unavailable locations with visible status', () => {

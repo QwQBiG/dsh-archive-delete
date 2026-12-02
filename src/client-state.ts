@@ -42,15 +42,28 @@ type Mutation =
 
 /** IDs currently eligible for selection; pending entries have a dedicated cancel action. */
 export function pageItems<T>(items: readonly T[], page: number): readonly T[] { return items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE); }
-export function sortedItems<T extends { sizeBytes: number }>(items: readonly T[], sort: ArchiveSort): readonly T[] {
-  return sort === 'size-desc' ? items.toSorted((a, b) => b.sizeBytes - a.sizeBytes) : items;
+function sizeOrder<T extends { sizeBytes: number }>(rows: (overview: Overview) => readonly T[]) {
+  const ordered = new WeakMap<Overview, readonly T[]>();
+  return (overview: Overview, sort: ArchiveSort): readonly T[] => {
+    const items = rows(overview);
+    if (sort === 'default') return items;
+    const previous = ordered.get(overview);
+    if (previous) return previous;
+    const sorted = items.toSorted((a, b) => b.sizeBytes - a.sizeBytes);
+    ordered.set(overview, sorted);
+    return sorted;
+  };
 }
+
+// Each refresh publishes a new overview. Rendering and selection share its ordering.
+export const archivedRows = sizeOrder(overview => overview.archived);
+export const trashRows = sizeOrder(overview => overview.trash);
 export function pageCount(state: Pick<ClientState, 'tab' | 'overview'>): number { return state.tab === 'storage' ? 1 : Math.max(1, Math.ceil((state.overview?.[state.tab].length ?? 0) / PAGE_SIZE)); }
 export function selectableIds(state: Pick<ClientState, 'tab' | 'overview' | 'page' | 'sort'>): string[] {
   if (!state.overview || state.tab === 'storage') return [];
   return state.tab === 'archived'
-    ? pageItems(sortedItems(state.overview.archived, state.sort), state.page).filter((item) => !item.pending).map((item) => item.id)
-    : pageItems(sortedItems(state.overview.trash, state.sort), state.page).map((item) => item.id);
+    ? pageItems(archivedRows(state.overview, state.sort), state.page).filter((item) => !item.pending).map((item) => item.id)
+    : pageItems(trashRows(state.overview, state.sort), state.page).map((item) => item.id);
 }
 
 export function visibleSelection(state: Pick<ClientState, 'selected' | 'tab' | 'overview' | 'page' | 'sort'>): string[] {
@@ -110,7 +123,7 @@ export class ArchiveClientController {
     const published = await this.refresh();
     if (!sessionId || published !== this.loadGeneration || generation !== this.openGeneration || navigation !== this.previewGeneration
       || !this.state.open || this.state.maintenance || this.state.busy || this.uncertainMutation || this.state.error || !this.state.overview?.support.supported) return;
-    const archived = sortedItems(this.state.overview.archived, this.state.sort);
+    const archived = archivedRows(this.state.overview, this.state.sort);
     const index = archived.findIndex(item => item.id === sessionId);
     if (index < 0) return;
     const page = Math.floor(index / PAGE_SIZE);
@@ -278,7 +291,7 @@ export class ArchiveClientController {
   async reviewPending(id: string): Promise<void> {
     if (this.state.maintenance || this.disposed || !this.state.open || this.state.busy || this.state.loading || this.uncertainMutation
       || this.state.tab !== 'archived' || !this.state.overview?.support.supported
-      || !pageItems(sortedItems(this.state.overview.archived, this.state.sort), this.state.page).some(item => item.id === id && item.pending)) return;
+      || !pageItems(archivedRows(this.state.overview, this.state.sort), this.state.page).some(item => item.id === id && item.pending)) return;
     await this.perform({ kind: 'cancel', ids: [id], requestId: this.createId(), review: { id, openGeneration: this.openGeneration } });
   }
 
@@ -311,7 +324,7 @@ export class ArchiveClientController {
           || this.disposed || review.openGeneration !== this.openGeneration || !this.state.open || this.state.error
           || this.state.loading || this.uncertainMutation || this.state.tab !== 'archived' || !this.state.overview?.support.supported
           || result.action !== 'cancel' || !result.items.some(item => item.id === review.id && item.status === 'cancelled')) return;
-        const index = sortedItems(this.state.overview.archived, this.state.sort).findIndex(item => item.id === review.id && !item.pending);
+        const index = archivedRows(this.state.overview, this.state.sort).findIndex(item => item.id === review.id && !item.pending);
         if (index < 0) return;
         this.update({ page: Math.floor(index / PAGE_SIZE), selected: [review.id] });
         await this.preview('trash', [review.id]);

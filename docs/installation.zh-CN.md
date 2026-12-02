@@ -9,7 +9,7 @@
 打开 **插件 → 添加插件**，输入以下 URL 并启用：
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
 Release 安装包可直接使用。提示重启时，请完全退出 DSH 再重新打开：macOS 使用 **⌘Q／退出**，Windows 使用 **退出**。如果 DSH 仍驻留在 Windows 托盘，也要从托盘菜单退出。
@@ -20,8 +20,6 @@ Release 安装包可直接使用。提示重启时，请完全退出 DSH 再重�
 
 打开插件详情中的 **管理归档、回收站与存储**，或已归档会话菜单中的 **移入回收站**。
 
-页签和刷新入口在弹窗顶部，本次操作结果和需要留意的提示显示在列表上方。
-
 | 界面 | 操作 |
 | --- | --- |
 | 已归档 | 选择会话，核对专属子代理后确认移入回收站 |
@@ -29,7 +27,7 @@ Release 安装包可直接使用。提示重启时，请完全退出 DSH 再重�
 | 回收站 | 恢复所选会话，或选择 **永久清除** 后单独确认 |
 | 存储概览 | 扫描 DSH 或所选工作区 |
 
-每次可选择最多 100 个目标。全选只覆盖当前页，换页、切换页签或排序后会清空选择。可以保留默认顺序，也可以按大小从大到小排列。
+底栏会汇总所选行的大小，归档列表显示估算值，回收站显示实测值。确认时可查看本次实际处理的会话及其专属子代理。每次最多选择 100 项。全选只覆盖当前页，换页、切换页签或排序后会清空选择。可以保留默认顺序，也可以按大小从大到小排列。
 
 DSH 可以释放自己持有的闲置会话，直接移入回收站。如果会话仍在排队，从侧栏菜单再次选择 **移入回收站**，弹窗会定位到这条会话。选 **取消等待并重新核对** 可以重新预览并确认，选 **取消待处理** 可以让会话留在归档里。运行中的任务、待处理输入或其他进程占用会话时，可在操作结果中查看原因。
 
@@ -41,7 +39,7 @@ DSH 可以释放自己持有的闲置会话，直接移入回收站。如果会�
 
 选择 **扫描 DSH 存储**，或选定一个已登记的工作区，再点击 **扫描所选工作区**。点击按钮后才开始扫描。需要更新可选工作区时，点击 **刷新工作区列表**；要停止扫描，点击 **取消扫描**。
 
-结果始终显示已测得的总量，扫描不完整时也会提示。展开分类，或工作区结果里的 **文件类型**、**大文件** 和 **一级目录**，即可查看具体的空间占用。扫描说明收在 **统计详情** 中。
+扫描结束后可以看到已测得的总量。工作区下方列出占用最大的三项，以及它们在已测路径中的占比。每个一级目录单独统计，根目录里的文件合并统计。展开可查看其余位置、文件类型或大文件。扫描只完成了一部分时，**统计详情** 会列出跳过的项目。
 
 DSH 扫描覆盖宿主配置的存储位置，并排除已登记的项目目录。要查看项目文件，请选择对应的工作区。如果工作区包含 DSH 数据目录，扫描会从项目占用中排除整个数据目录。同一位置再次扫描时，上次结果及时间会保留到新结果返回；取消或失败后，上次结果仍会显示，并标明是较早的记录。切换扫描范围时会清空旧结果。
 
@@ -61,10 +59,10 @@ DSH 运行期间，插件每天检查一次 GitHub。要手动检查，可在插
 2. 回到插件的 **详情**，输入该版本号，点击下载链接保存 `.tgz` 文件。
 3. 在同一 profile 打开 **插件 → 添加插件**，粘贴所下载文件的完整路径。也可以复制下载链接地址，直接粘贴到 **添加插件**。安装后，在插件详情核对正在运行的版本。
 
-如果旧版插件还没有 npm 版本输入框，可以直接在 **添加插件** 粘贴安装包地址。在上面列出的 DSH 桌面端版本上，可用下面的地址从 v0.0.7 升级到 v0.0.8。
+如果旧版插件还没有 npm 版本输入框，可以直接在 **添加插件** 粘贴安装包地址。在上面列出的 DSH 桌面端版本上，可用下面的地址从 v0.0.8 升级到 v0.0.9。
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.8.tgz
+https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz
 ```
 
 ### 查看安装状态
@@ -90,7 +88,7 @@ https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.8
 日常使用建议通过桌面端插件管理器安装。通过 CLI 管理 Desktop profile 时，请先退出 DSH：
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz
+dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
 ```
 
 检查 `<DSH_HOME>/profiles/desktop/package.json`，`dsh.profile.bundles` 中应包含一次包名。CLI 仅安装依赖时，补上该条目并保留其他字段：
@@ -112,7 +110,7 @@ dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/re
 安装后，打开管理弹窗，并在插件详情中确认组件处于运行状态。成功启动时，日志还会出现：
 
 ```text
-[archive-delete] v0.0.8 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.9 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 插件无法加载时，可以用 Doctor 检查 profile 登记、包文件、宿主版本和存储访问。使用 Node 24+，并将路径替换为实际的 home、profile 和 runtime：
@@ -146,15 +144,15 @@ dsh plugin --profile desktop remove @qwqbig/dsh-archive-delete
 
 ## 下载校验
 
-需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.8/qwqbig-dsh-archive-delete-0.0.8.tgz.sha256) 保存在安装包旁边，再执行：
+需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz.sha256) 保存在安装包旁边，再执行：
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.8.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.8.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.8.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.9.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
 ```
 
 ## 排错

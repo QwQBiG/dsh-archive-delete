@@ -2,7 +2,11 @@
 
 [简体中文](CHANGELOG.zh-CN.md) · English
 
-## Unreleased
+## 0.0.9
+
+- See the size of selected archive or trash rows in the footer. A partially checked page has its own checkbox state, and the confirmation distinguishes protected conversations from measured ones.
+- Workspace scans show the three largest locations with their sizes and shares. Files at the workspace root are grouped together. Expand to see more.
+- Sorting by size now runs once per list refresh. Selecting more rows or moving between pages reuses that order.
 
 - Opening a pending conversation from the sidebar now takes you to its row and focuses **Cancel waiting and review**. If two windows confirm the same move, the later one shows which conversation was already queued.
 - If GitHub is unreachable or rate-limits an update check, open **Details** to see when you can try again or get the npm tarball link for a version you choose.
