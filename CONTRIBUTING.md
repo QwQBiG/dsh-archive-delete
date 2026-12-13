@@ -6,7 +6,7 @@ The plugin manages archived conversations, trash, storage inspection and GitHub 
 
 ## Setup and checks
 
-Use Node **24+** and the pnpm version pinned in `package.json`. DSH Desktop for macOS includes Node at `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node`; add its directory to `PATH` to use it.
+For DSH `0.3.0-rc.1` tests, use Node `^24.22.3 || >=26.13.1` and the pnpm version pinned in `package.json`. DSH Desktop for macOS includes Node at `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node`; add its directory to `PATH` to use it.
 
 ```sh
 node --version
@@ -22,7 +22,7 @@ node scripts/verify-package-lifecycle.mjs artifacts
 
 ## Native runtime
 
-Native tests cover official DSH `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3` and `0.2.2-rc.5`. On macOS they use the installed Desktop runtime by default. To choose another runtime, point to its directory containing `package.json` and `node_modules`:
+Native tests cover official DSH `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.5` and `0.3.0-rc.1`. On macOS they use the installed Desktop runtime by default. To choose another runtime, point to its directory containing `package.json` and `node_modules`:
 
 ```sh
 DSH_TEST_VERSION=0.2.1-rc.5 DSH_RUNTIME_ROOT=/absolute/path/to/isolated-runtime pnpm test:integration

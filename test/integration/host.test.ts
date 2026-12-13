@@ -39,7 +39,10 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 const host = async (name: string): Promise<Record<string, any>> => import(name);
 const { Context, Service } = await host('@deepseek-ai/cordis');
-const { SessionStore, Session } = await host('@deepseek-ai/dsh-session');
+const sessionApi = await host('@deepseek-ai/dsh-session');
+const sessionStoreModule = typeof sessionApi.SessionStore === 'function' ? '@deepseek-ai/dsh-session' : '@deepseek-ai/dsh-session-store';
+const { SessionStore, Session } = sessionApi.SessionStore ? sessionApi : await host(sessionStoreModule);
+const SessionData = sessionApi.SessionStore ? undefined : (await host('@deepseek-ai/dsh-session-data-persisted')).PersistedSessionDataService;
 const { AgentRegistry } = await host('@deepseek-ai/dsh-agent');
 const { AgentLoop } = await host('@deepseek-ai/dsh-agent-loop');
 const { createUserMessage } = await host('@deepseek-ai/dsh-llm');
@@ -50,7 +53,20 @@ const { titleProjectionDefinition } = await host('@deepseek-ai/dsh-session-title
 const { SessionProjectionCache, projectionCacheDomainSpec } = await host('@deepseek-ai/dsh-session-projection-cache');
 const { WorkspaceRegistry } = await host('@deepseek-ai/dsh-workspace');
 const jsonl = await host('@deepseek-ai/dsh-session-persistence-jsonl');
-const { HostConnectionService } = await host('@deepseek-ai/dsh-client-connection');
+const { HostConnectionService, ConnectionAuthentication } = await host('@deepseek-ai/dsh-client-connection');
+
+function ownerConnection(ctx: HostContext) {
+  const isAuthenticated = (request: Request) => request.headers.get('cookie') === 'synthetic=owner';
+  const hosts = ['127.0.0.1'];
+  if (ConnectionAuthentication) {
+    const auth = new ConnectionAuthentication(ctx);
+    const connection = new HostConnectionService(ctx, hosts);
+    auth.register({ authenticate: (request: Request) => isAuthenticated(request) ? connection.browserPeer : undefined });
+    return { connection, rejection: (request: Request) => connection.admit(request).rejection };
+  }
+  const connection = new HostConnectionService(ctx, hosts, { isAuthenticated, authenticateApi: () => undefined });
+  return { connection, rejection: (request: Request) => connection.requestRejection(request) };
+}
 
 test(`stock ${runtimeVersion}: restore rebuilds an empty internal bucket without recreating a removed project folder`, async t => {
   const f = await fixture(t); await f.create('missing-restore-bucket');
@@ -75,7 +91,9 @@ async function fixture(t: TestContext, compression = 'none') {
   ctx.provide('storage', { backend: { get: () => backend } });
   const domains = new DomainFacility(ctx, { backend: 'json' }); ctx.provide('storageDomain', domains);
   const sessions = new SessionStore(ctx);
-  const projections = new SessionProjectionRegistry(ctx); projections.register(titleProjectionDefinition);
+  const data = SessionData ? new SessionData(ctx) : undefined;
+  const projections = new SessionProjectionRegistry(ctx);
+  await projections.register(titleProjectionDefinition);
   const cache = new SessionProjectionCache(ctx, { writeEveryEvents: 200, writeIntervalMs: 5000 }); await cache[Service.init]();
   await jsonl.apply(ctx, { root: sessionsRoot, compression });
   const persistence = ctx.get('sessionPersistence');
@@ -85,12 +103,32 @@ async function fixture(t: TestContext, compression = 'none') {
   const store = new TrashStore({ root: join(home, 'archive-delete'), sessionsRoot });
   const api = new ArchiveService(adapter, store); await api.initialize();
   t.after(async () => { await api.close(); await domains.closeAll(); await backend.close(); await rm(home, { recursive: true, force: true }); });
+  const cachedSnapshot = (header: JsonObject) => data ? projections.getProjectionsFromCache(header) : cache.cachedSnapshot(header);
+  const indexHeader = (header: JsonObject) => data ? registry.indexHeaders([header]) : registry.indexHeader(header);
+  async function archive(header: JsonObject) {
+    await indexHeader(header);
+    await workspace.attachSession(header.id);
+    await registry.archiveSession(header.id);
+  }
+  // The split Session Store owns detached sessions. SessionData owns their JSONL handles.
+  async function archiveData(writable: { flush(): Promise<void>; close(): Promise<void> }) {
+    let prepared;
+    try {
+      prepared = sessions.prepare(writable, { mode: 'create' });
+      await writable.flush();
+    } finally { await writable.close(); }
+    await archive(prepared.header);
+    await cache.write(prepared);
+    return prepared;
+  }
   async function create(id: string, title = `Title ${id}`, meta: JsonObject = {}, seed?: unknown[], inheritedEventCount = 0) {
-    const prepared = sessions.prepare(id, { meta: { cwd: project, createdAt: 1000, ...meta }, ...(seed ? { seed, inheritedEventCount } : {}) });
-    const writer = await persistence.create(prepared.header, { inheritedEventCount });
+    const metadata = { cwd: project, createdAt: 1000, ...meta };
     const events = seed ?? [{ type: 'session/title', seq: 0, time: 1001, data: { title, messageSeqs: [], source: { kind: 'user' } } }];
+    if (data) return archiveData(await data.create(id, metadata, { seed: events, inheritedEventCount }));
+    const prepared = sessions.prepare(id, { meta: metadata, ...(seed ? { seed, inheritedEventCount } : {}) });
+    const writer = await persistence.create(prepared.header, { inheritedEventCount });
     await writer.append(events); await writer.flush(); await writer.close();
-    await registry.indexHeader(prepared.header); await workspace.attachSession(id); await registry.archiveSession(id);
+    await archive(prepared.header);
     const reader = await persistence.open(id, 'read');
     try {
       const { events: restoredEvents } = await reader.read();
@@ -103,26 +141,46 @@ async function fixture(t: TestContext, compression = 'none') {
     const preview = await api.preview(action, ids);
     return api.execute(preview.id, randomUUID());
   }
-  return { home, project, ctx, sessions, persistence, registry, cache, domains, workspace, adapter, store, api, create, execute };
+  return { home, project, ctx, sessions, persistence, registry, indexHeader, data, cachedSnapshot, domains, workspace, adapter, store, api, create, archiveData, execute };
 }
+
+if (SessionData) test(`stock ${runtimeVersion}: a backend name alone cannot admit a replacement service`, async t => {
+  const f = await fixture(t);
+  const changed = async (service: string, replacement: unknown) => {
+    const ctx = {
+      get: (key: string) => key === service ? replacement : f.ctx.get(key),
+      waterfall: f.ctx.waterfall.bind(f.ctx), emit: f.ctx.emit.bind(f.ctx),
+    };
+    return createDshAdapter(ctx, { home: f.home });
+  };
+  const impostor = await changed('sessionPersistence', { name: 'session-persistence-jsonl', root: f.persistence.root });
+  assert.equal((await impostor.capabilities()).reasonCode, 'session-backend');
+  await assert.rejects(impostor.listArchived(), { code: 'unsupported-host' });
+  for (const service of ['sessionData', 'sessionProjections']) {
+    const incomplete = await changed(service, {});
+    assert.equal((await incomplete.capabilities()).reasonCode, 'projection-services');
+  }
+});
 
 test(`stock ${runtimeVersion}: true JSONL and registry trash/restore/purge, official title survives domain reopen`, async t => {
   const f = await fixture(t); const parent = await f.create('native-parent', 'Native synthetic title');
   assert.equal((await f.adapter.capabilities()).supported, true);
-  assert.equal(f.persistence.name, 'session-persistence-jsonl');
+  if (f.data) assert.ok(f.persistence instanceof jsonl.JsonlSessionPersistence);
+  else assert.equal(f.persistence.name, 'session-persistence-jsonl');
   assert.equal((await f.api.list()).archived[0]!.title, 'Native synthetic title');
   const group = await f.adapter.inspect(parent.id);
   const original = await readFile(join(group.members[0]!.directory, 'session.v4.jsonl'));
   assert.equal((await f.execute('trash', [parent.id])).items[0]!.status, 'moved');
   assert.equal(await f.persistence.stat(parent.id), undefined);
   assert.equal(f.registry.headers.has(parent.id), false);
-  assert.equal(f.cache.cachedSnapshot(parent.header), undefined);
+  assert.equal(f.cachedSnapshot(parent.header), undefined);
   const trash = (await f.api.list()).trash[0]!;
   assert.equal((await f.execute('restore', [trash.id])).items[0]!.status, 'restored');
   assert.deepEqual(await readFile(join(group.members[0]!.directory, 'session.v4.jsonl')), original);
   assert.ok(f.registry.archivedSessionIds.includes(parent.id));
   assert.ok(f.workspace.record.sessionIds.includes(parent.id));
-  assert.equal(f.cache.cachedSnapshot(parent.header).values.title, 'Native synthetic title');
+  if (f.data) assert.deepEqual(f.workspace.getSessionHeaders().map((header: JsonObject) => header.id), [parent.id]);
+  assert.equal(f.cachedSnapshot(parent.header).values.title, 'Native synthetic title');
   await f.create('permanent-target');
   assert.equal((await f.execute('trash', ['permanent-target'])).items[0]!.status, 'moved');
   const again = (await f.api.list()).trash[0]!;
@@ -143,16 +201,18 @@ test(`stock ${runtimeVersion}: true JSONL and registry trash/restore/purge, offi
 
 test(`stock ${runtimeVersion}: native independent fork retains its inherited log after parent and subagent trash`, async t => {
   const f = await fixture(t); const parent = await f.create('fork-source', 'Copied title');
-  const reader = await f.persistence.open(parent.id, 'read'); const { events } = await reader.read(); await reader.close();
-  const forkContext = new Context(); const forkStore = new SessionStore(forkContext);
-  const source = forkStore.prepare(parent.id, { seed: events, meta: parent.header }); forkStore.enter(source);
-  const fork = forkStore.fork(source, undefined, 'independent-fork');
+  const fork = await createIndependentFork(f, parent.id, 'independent-fork');
   assert.equal(fork.header.origin, undefined); assert.equal(fork.header.isSeeded, true);
-  await f.create(fork.id, '', fork.header, fork.snapshotEvents(), fork.inheritedEventCount);
   await f.create('dedicated-child', 'Child', { parentSession: parent.id, origin: 'subagent' });
   const group = await f.adapter.inspect(parent.id); assert.deepEqual(group.members.map(m => m.id), [parent.id, 'dedicated-child']);
   assert.equal((await f.execute('trash', [parent.id])).items[0]!.status, 'moved');
   assert.equal(await f.persistence.stat('dedicated-child'), undefined);
+  if (f.data) {
+    const restored = await f.data.open(fork.id, { mode: 'read' });
+    assert.deepEqual(await restored.readEvents(), await fork.readonlyView().readEvents());
+    assert.equal(restored.inheritedEventCount, fork.inheritedEventCount);
+    return;
+  }
   const forkReader = await f.persistence.open(fork.id, 'read');
   try {
     const actual = await forkReader.read();
@@ -162,13 +222,46 @@ test(`stock ${runtimeVersion}: native independent fork retains its inherited log
   } finally { await forkReader.close(); }
 });
 
+if (SessionData) test(`stock ${runtimeVersion}: a complete rewind survives source deletion, side and unseeded branches protect their source`, async t => {
+  const f = await fixture(t);
+  async function branch(origin: 'side' | 'rewind') {
+    const sourceId = `source-${origin}`;
+    await f.create(sourceId);
+    const source = await f.data.open(sourceId, { mode: 'read' });
+    const child = await source.fork(`child-${origin}`, { at: source.seq - 1, meta: { origin, parentSession: sourceId } });
+    return f.archiveData(child);
+  }
+
+  const rewind = await branch('rewind');
+  const source = rewind.header.parentSession;
+  assert.deepEqual((await f.adapter.inspect(source)).members.map(member => member.id), [source]);
+  assert.equal((await f.execute('trash', [source])).items[0]!.status, 'moved');
+  const [entry] = await f.store.list();
+  assert.equal((await f.execute('purge', [entry!.id])).items[0]!.status, 'purged');
+  const survivor = await f.data.open(rewind.id, { mode: 'read' });
+  assert.deepEqual(await survivor.readEvents(), await rewind.readonlyView().readEvents());
+  assert.equal(survivor.inheritedEventCount, rewind.inheritedEventCount);
+  assert.ok(f.registry.archivedSessionIds.includes(rewind.id));
+
+  const side = await branch('side');
+  assert.ok(!(await f.api.list()).archived.some(item => item.id === side.id));
+  for (const id of [side.id, side.header.parentSession]) {
+    await assert.rejects(f.adapter.inspect(id), { code: 'side-conversation' }, id);
+    assert.ok(await f.persistence.stat(id));
+  }
+  await f.create('source-unseeded');
+  await f.create('child-unseeded', 'Unverified branch', { origin: 'rewind', parentSession: 'source-unseeded' });
+  await assert.rejects(f.adapter.inspect('source-unseeded'), { code: 'dependent-session' });
+  assert.ok(await f.persistence.stat('source-unseeded'));
+});
+
 test(`stock ${runtimeVersion}: native Connection keeps plugin route behind owner admission`, async t => {
   const f = await fixture(t); await f.create('gateway');
-  const connection = new HostConnectionService(f.ctx, ['127.0.0.1'], { isAuthenticated: (request: Request) => request.headers.get('cookie') === 'synthetic=owner', authenticateApi: () => undefined });
+  const { connection, rejection } = ownerConnection(f.ctx);
   const unmount = registerHostRoutes(f.ctx as HostContext, f.api); t.after(unmount);
   const request = (cookie = '') => new Request('http://127.0.0.1/api/dsh-archive-delete', { method: 'POST', headers: { host: '127.0.0.1', 'content-type': 'application/json', cookie }, body: JSON.stringify({ action: 'list' }) });
-  assert.equal(connection.requestRejection(request()), 401);
-  assert.equal(connection.requestRejection(request('synthetic=owner')), undefined);
+  assert.equal(rejection(request()), 401);
+  assert.equal(rejection(request('synthetic=owner')), undefined);
   const gateway = connection.createSharedFetchHandler('/api');
   assert.equal((await gateway.fetch(request(), { principal: { kind: 'tool' } })).status, 403);
   const response = await gateway.fetch(request('synthetic=owner'), connection.browserPeer);
@@ -204,7 +297,7 @@ test(`stock ${runtimeVersion}: native storage owners and authenticated read-only
   const registryBefore = JSON.stringify(f.registry.requireState());
   const session = (await f.adapter.inspect('storage-native')).members[0]!;
   const sessionBytes = await readFile(join(session.directory, 'session.v4.jsonl'));
-  const connection = new HostConnectionService(f.ctx, ['127.0.0.1'], { isAuthenticated: (request: Request) => request.headers.get('cookie') === 'synthetic=owner', authenticateApi: () => undefined });
+  const { connection, rejection } = ownerConnection(f.ctx);
   const close = await applyPlugin(f.ctx as HostContext);
   try {
     const gateway = connection.createSharedFetchHandler('/api');
@@ -215,7 +308,7 @@ test(`stock ${runtimeVersion}: native storage owners and authenticated read-only
       const response = await gateway.fetch(request(body), connection.browserPeer); assert.equal(response.status, 200);
       const payload = await response.json() as { ok: boolean; value: StorageOverview }; assert.equal(payload.ok, true); return payload.value;
     };
-    assert.equal(connection.requestRejection(request({ action: 'storage' })), undefined);
+    assert.equal(rejection(request({ action: 'storage' })), undefined);
     assert.equal((await gateway.fetch(request({ action: 'storage' }), { principal: { kind: 'tool' } })).status, 403);
     const hostUsage = await read({ action: 'storage' });
     const category = (kind: string) => hostUsage.categories.find(item => item.kind === kind)!;
@@ -252,7 +345,7 @@ test(`stock ${runtimeVersion}: relocated session leases exclude native writers w
   const source = group.members[0]!.directory; const relocated = join(f.home, 'relocated');
   const flockPath = hostRequire.resolve('@deepseek-ai/node-addon-system/flock');
   const posixProbe = `import {open} from 'node:fs/promises';import {tryLockExclusive} from ${JSON.stringify(pathToFileURL(flockPath).href)};const handle=await open(process.argv[1],'r+');try{await tryLockExclusive(handle.fd);process.exitCode=9}catch(e){if(e.code!=='EAGAIN'&&e.code!=='EWOULDBLOCK')throw e}finally{await handle.close()}`;
-  const windowsProbe = `import {Context} from ${JSON.stringify(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href)};import {SessionStore} from ${JSON.stringify(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-session')).href)};import {apply} from ${JSON.stringify(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-session-persistence-jsonl')).href)};const ctx=new Context();new SessionStore(ctx);await apply(ctx,{root:process.argv[2],compression:'none'});try{const lease=await ctx.get('sessionPersistence').acquireLease('probe',undefined,process.argv[1]);await lease.release();process.exitCode=9}catch(e){if(e.name!=='SessionAlreadyOwnedError')throw e}`;
+  const windowsProbe = `import {Context} from ${JSON.stringify(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href)};import {SessionStore} from ${JSON.stringify(pathToFileURL(hostRequire.resolve(sessionStoreModule)).href)};import {apply} from ${JSON.stringify(pathToFileURL(hostRequire.resolve('@deepseek-ai/dsh-session-persistence-jsonl')).href)};const ctx=new Context();new SessionStore(ctx);await apply(ctx,{root:process.argv[2],compression:'none'});try{const lease=await ctx.get('sessionPersistence').acquireLease('probe',undefined,process.argv[1]);await lease.release();process.exitCode=9}catch(e){if(e.name!=='SessionAlreadyOwnedError')throw e}`;
   const run = (script: string, filename: string) => new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', script, filename, join(f.home, 'sessions')], { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = ''; child.stderr.on('data', chunk => { stderr += String(chunk); }); child.on('error', reject);
@@ -370,7 +463,7 @@ test('a second plugin instance reads history without writing while the native st
 test('successful startup logs its installed version and active API only after route admission; a failed mount never logs loaded', async t => {
   const f = await fixture(t);
   const info: string[] = []; const warnings: string[] = [];
-  const connection = new HostConnectionService(f.ctx, ['127.0.0.1'], { isAuthenticated: () => true, authenticateApi: () => undefined });
+  const { connection } = ownerConnection(f.ctx);
   const common: HostContext = { get: name => f.ctx.get(name), dshHomePath: () => f.home,
     waterfall: (event, request, next) => f.ctx.waterfall(event, request, next), emit: (event, ...args) => f.ctx.emit(event, ...args),
     logger: { warn: message => warnings.push(message), info: message => info.push(message) },
@@ -474,7 +567,7 @@ async function managedAgents(f: Awaited<ReturnType<typeof fixture>>) {
       handles.push(handle);
       handle.agent.session.append('session/title', { title, messageSeqs: [], source: { kind: 'user' } });
       await f.ctx.sessions.flush(handle.agent.session);
-      await f.registry.indexHeader(handle.agent.session.header); await f.workspace.attachSession(id);
+      await f.indexHeader(handle.agent.session.header); await f.workspace.attachSession(id);
       if (!parent) await f.registry.archiveSession(id);
       return handle;
     },
@@ -488,6 +581,10 @@ async function managedAgents(f: Awaited<ReturnType<typeof fixture>>) {
 }
 
 async function createIndependentFork(f: Awaited<ReturnType<typeof fixture>>, sourceId: string, id: string) {
+  if (f.data) {
+    const source = await f.data.open(sourceId, { mode: 'read' });
+    return f.archiveData(await source.fork(id, { at: source.seq - 1 }));
+  }
   const reader = await f.persistence.open(sourceId, 'read');
   let events: unknown[]; let header: JsonObject;
   try { events = (await reader.read()).events; header = reader.header; } finally { await reader.close(); }
@@ -496,6 +593,7 @@ async function createIndependentFork(f: Awaited<ReturnType<typeof fixture>>, sou
   try {
     const fork = forkStore.fork(source, undefined, id);
     await f.create(fork.id, '', fork.header, fork.snapshotEvents(), fork.inheritedEventCount);
+    return fork;
   } finally { detach(); }
 }
 
@@ -669,7 +767,7 @@ async function updateManagerFixture(t: TestContext) {
   const env = { ...process.env, npm_config_offline: 'true', npm_config_registry: 'http://127.0.0.1:9',
     npm_config_manage_package_manager_versions: 'false', PNPM_OFFLINE: 'true' };
   const profile = { name: 'updater-qa', home, dir, patchPath: join(dir, 'cordis.patch.yml'), cwd: root,
-    installAnchor: runtimeAnchor, startedBundles: [] as string[], overlays: [],
+    installAnchor: runtimeAnchor, startedBundles: [] as string[], overlays: [], overlayPaths: [], telemetryDisabledEnv: '1',
     packageManager: { command, args, env } };
   const ctx = new Context(); ctx.provide('profileContext', profile);
   const { default: Loader } = await host('@deepseek-ai/cordis-plugin-loader'); await ctx.plugin(Loader);

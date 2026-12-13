@@ -59,7 +59,9 @@ async function main(): Promise<void> {
     const requireHost = createRequire(anchor);
     const host = (name: string): Promise<Record<string, any>> => import(pathToFileURL(requireHost.resolve(name)).href);
     const { Context, Service } = await host('@deepseek-ai/cordis');
-    const { SessionStore } = await host('@deepseek-ai/dsh-session');
+    const session = await host('@deepseek-ai/dsh-session');
+    const { SessionStore } = session.SessionStore ? session : await host('@deepseek-ai/dsh-session-store');
+    const SessionData = session.SessionStore ? undefined : (await host('@deepseek-ai/dsh-session-data-persisted')).PersistedSessionDataService;
     const { AgentRegistry } = await host('@deepseek-ai/dsh-agent');
     const { AgentLoop } = await host('@deepseek-ai/dsh-agent-loop');
     const { DomainFacility } = await host('@deepseek-ai/dsh-storage-domain');
@@ -78,7 +80,8 @@ async function main(): Promise<void> {
     const domains = new DomainFacility(ctx, { backend: 'json' }); closeDomains = () => domains.closeAll();
     ctx.provide('storageDomain', domains);
     new SessionStore(ctx);
-    const projections = new SessionProjectionRegistry(ctx); projections.register(titleProjectionDefinition);
+    if (SessionData) new SessionData(ctx);
+    const projections = new SessionProjectionRegistry(ctx); await projections.register(titleProjectionDefinition);
     const cache = new SessionProjectionCache(ctx, { writeEveryEvents: 200, writeIntervalMs: 5000 }); await cache[Service.init]();
     const sessionsRoot = join(directory, 'sessions'); await mkdir(sessionsRoot);
     await jsonl.apply(ctx, { root: sessionsRoot, compression: 'none' });

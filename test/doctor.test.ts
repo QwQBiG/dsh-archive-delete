@@ -92,6 +92,7 @@ test('doctor identifies unsupported and unknown runtimes without substituting a 
   const f = await fixture(t);
   await writeFile(f.hostManifest, JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.1-rc.2' }));
   const wrong = await runDoctor(f.options);
+  assert.match(check(wrong, 'host-version').message, /pinned desktop/);
   assert.equal(wrong.ok, false); assert.equal(check(wrong, 'host-version').code, 'host-version-mismatch');
   assert.match(check(wrong, 'host-version').message, /0\.2\.1-rc\.2.*0\.2\.1-rc\.3/);
   // The supported pinned peer has no evidentiary value for an unknown carrier.

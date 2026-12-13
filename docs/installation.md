@@ -4,7 +4,7 @@
 
 ## Install in DSH Desktop
 
-Use official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5** on macOS or Windows, with JSONL storage.
+Use the v0.0.9 package below with official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5** on macOS or Windows, with JSONL storage.
 
 Open **Plugins → Add plugin**, enter this URL, and enable the plugin:
 
@@ -76,6 +76,8 @@ Verified update packages stay in `<DSH_HOME>/archive-delete/updates/packages/`, 
 To upgrade manually, add the new version's Release URL through **Add plugin** in the same profile. The manager recognizes the package name and replaces its dependency. With URL-based installation, use the new URL for each version; `pnpm update` cannot discover it.
 
 ## After upgrading DSH Desktop
+
+If you pin Desktop, choose a plugin build for that version. DSH `0.2.2-rc.5` can keep using v0.0.9. DSH `0.3.0-rc.1` needs the new session APIs supported by the development build.
 
 If DSH marks the installed plugin incompatible, check the supported host versions on the latest release. When a compatible package is available, enter its URL in **Plugins → Add plugin** in the same profile. The manager can replace the existing package in place. If you need to return to a supported Desktop build, back up `DSH_HOME` before changing the host version and use a complete official installer. [Plugin releases](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)
 

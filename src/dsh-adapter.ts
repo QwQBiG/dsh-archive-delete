@@ -32,6 +32,7 @@ interface Registry {
   requireTable(): Table;
   enqueueOperation<T>(operation: () => Promise<T>): Promise<T>;
   indexHeader(header: JsonObject): Promise<void>;
+  indexHeaders(headers: JsonObject[]): Promise<void>;
   entities: Map<string, { record: WorkspaceRecord }>;
   headers: Map<string, unknown>;
   sessionPaths: Map<string, unknown>;
@@ -40,7 +41,7 @@ interface Registry {
   setState(state: WorkspaceState): Promise<void>;
 }
 interface Persistence {
-  name: string;
+  name?: string;
   root: string;
   list(): Promise<Snapshot[]>;
   stat(id: string): Promise<Snapshot | undefined>;
@@ -153,6 +154,22 @@ function scopeOwnership(runtime: ReleaseRuntime, live: LiveAgent[], effects: Own
     const scope = scopes.get(owner);
     return scope !== undefined && ownerChains.get(child)?.has(scope) === true;
   } };
+}
+interface ProjectionSnapshot { asOfSeq?: number; values: Record<string, unknown> }
+interface Projections {
+  restore(rows: object, events: unknown[], base: number, header: Header, inherited: number): { checkpoint: unknown };
+  getProjectionsFromCache(header: Header, keys?: string[] | ReadonlySet<string>, options?: { acceptLowerFormatVersion: boolean }): ProjectionSnapshot | undefined;
+  summaryKeys(): ReadonlySet<string>;
+}
+interface ReadonlySessionData {
+  header: Header;
+  inheritedEventCount: number;
+  persistedEventCount: number;
+  getStates(): { states: Record<string, unknown>; meta: Record<string, { stateVersion?: number; seq: number }> };
+}
+interface SessionDataService {
+  open(id: string, options: { mode: 'read' }): Promise<ReadonlySessionData>;
+  getStatesFromCache(header: Header, keys?: string[]): unknown;
 }
 interface ProjectionCache {
   cachedSnapshot(header: JsonObject, keys?: string[]): { values: Record<string, unknown> } | undefined;
@@ -318,8 +335,8 @@ export async function acquirePluginLease(root: string, lockExclusive: (fd: numbe
     throw error;
   }
 }
-function titleOf(cache: ProjectionCache | undefined, header: Header): string {
-  const title = (cache?.cachedSnapshot(header, ['title']) ?? cache?.cachedPredecessorTitle?.(header))?.values.title;
+function titleOf(snapshot: ProjectionSnapshot | undefined, header: Header): string {
+  const title = snapshot?.values.title;
   if (typeof title === 'string' && title.trim()) return title;
   if (object(title) && typeof title.title === 'string' && title.title.trim()) return title.title;
   return header.id;
@@ -533,6 +550,9 @@ class NativeAdapter implements DshAdapter {
   private readonly registry: Registry | undefined;
   private readonly sessions: Sessions | undefined;
   private readonly cache: ProjectionCache | undefined;
+  private readonly projections: Projections | undefined;
+  private readonly sessionData: SessionDataService | undefined;
+  private readonly splitStore: boolean;
   constructor(private readonly ctx: HostContext, private readonly paths: HostPaths,
     private readonly version: string, private readonly platform: string,
     private readonly lockExclusive: (fd: number) => Promise<void>,
@@ -541,17 +561,47 @@ class NativeAdapter implements DshAdapter {
     this.registry = service(ctx, 'workspaceRegistry');
     this.sessions = service(ctx, 'sessions');
     this.cache = service(ctx, 'sessionProjectionCache');
+    this.projections = service(ctx, 'sessionProjections');
+    this.splitStore = version.startsWith('0.3.');
+    this.sessionData = this.splitStore ? service(ctx, 'sessionData') : undefined;
+  }
+  private async officialBackend(): Promise<boolean> {
+    if (!this.persistence || typeof this.persistence.root !== 'string' || !isAbsolute(this.persistence.root)) return false;
+    if (!this.splitStore) return this.persistence.name === 'session-persistence-jsonl';
+    // 0.3 no longer labels service instances. Verify the class from this host's installation.
+    const profile = service<{ installAnchor?: unknown }>(this.ctx, 'profileContext');
+    if (typeof profile?.installAnchor !== 'string' || !isAbsolute(profile.installAnchor)) return false;
+    try {
+      const file = createRequire(profile.installAnchor).resolve('@deepseek-ai/dsh-session-persistence-jsonl');
+      const { JsonlSessionPersistence } = await importHost(pathToFileURL(file).href);
+      return typeof JsonlSessionPersistence === 'function' && this.persistence instanceof JsonlSessionPersistence;
+    } catch { return false; }
+  }
+  private canRestoreProjections(): boolean {
+    if (!this.cache || typeof this.cache.requireTable !== 'function' || typeof this.cache.put !== 'function'
+      || !this.projections || typeof this.persistence?.open !== 'function') return false;
+    if (!this.splitStore) return typeof this.cache.cachedSnapshot === 'function' && typeof this.projections.restore === 'function';
+    return typeof this.sessionData?.open === 'function' && typeof this.sessionData.getStatesFromCache === 'function'
+      && typeof this.projections.getProjectionsFromCache === 'function' && typeof this.projections.summaryKeys === 'function';
+  }
+  private cached(header: Header, titleOnly = false): ProjectionSnapshot | undefined {
+    if (this.splitStore) {
+      return titleOnly ? this.projections!.getProjectionsFromCache(header, ['title'], { acceptLowerFormatVersion: true })
+        : this.projections!.getProjectionsFromCache(header, this.projections!.summaryKeys());
+    }
+    return titleOnly ? this.cache!.cachedSnapshot(header, ['title']) ?? this.cache!.cachedPredecessorTitle?.(header)
+      : this.cache!.cachedSnapshot(header);
   }
   async capabilities(): Promise<SupportStatus> {
     let reason: string | undefined; let reasonCode: string | undefined;
     const unavailable = (code: string, message: string) => { reasonCode = code; reason = message; };
     if (this.platform !== 'darwin' && this.platform !== 'win32') unavailable('host-platform', 'Only macOS and Windows Desktop are supported in this release.');
-    else if (!isSupportedDshVersion(this.version)) unavailable('host-version', `DSH Desktop ${SUPPORTED_DSH_VERSION_LABEL} is required; the current runtime is ${this.version}. Update DSH Desktop to a supported version, then restart this plugin.`);
-    else if (this.persistence?.name !== 'session-persistence-jsonl' || !isAbsolute(this.persistence.root)) unavailable('session-backend', 'The official JSONL session backend is required.');
+    else if (!isSupportedDshVersion(this.version)) unavailable('host-version', `This plugin does not support DSH Desktop ${this.version}. Choose a compatible plugin version to keep your current desktop. Supported DSH versions are ${SUPPORTED_DSH_VERSION_LABEL}.`);
+    else if (!await this.officialBackend()) unavailable('session-backend', 'The official JSONL session backend is required.');
     else if (!this.sessions || typeof this.sessions.get !== 'function' || !this.ctx.waterfall || !this.ctx.emit) unavailable('session-services', 'Session activity and lifecycle services are unavailable.');
-    else if (!this.registry || !['requireState', 'requireTable', 'enqueueOperation', 'setState', 'indexHeader'].every((key) => typeof (this.registry as unknown as Record<string, unknown>)[key] === 'function')
+    else if (!this.registry || !['requireState', 'requireTable', 'enqueueOperation', 'setState', this.splitStore ? 'indexHeaders' : 'indexHeader'].every((key) => typeof (this.registry as unknown as Record<string, unknown>)[key] === 'function')
       || !(this.registry.headers instanceof Map) || !(this.registry.sessionPaths instanceof Map) || !(this.registry.missingSessionPaths instanceof Set) || !(this.registry.invalidSessionPaths instanceof Map)) unavailable('workspace-services', 'The DSH workspace adapter is incompatible.');
-    else if (!this.cache || typeof this.cache.requireTable !== 'function' || typeof this.cache.cachedSnapshot !== 'function' || typeof this.cache.put !== 'function' || !service<{ restore?: unknown }>(this.ctx, 'sessionProjections')?.restore || typeof this.persistence.open !== 'function') unavailable('projection-services', 'The official projection-cache service is unavailable.');
+    else if (!this.canRestoreProjections()) unavailable('projection-services', 'The official projection-cache service is unavailable.');
     return { supported: reason === undefined, version: this.version, platform: this.platform, ...(reason ? { reason, reasonCode: reasonCode! } : {}) };
   }
   private async requireSupported(): Promise<void> {
@@ -604,9 +654,12 @@ class NativeAdapter implements DshAdapter {
     try { factory = agents.requireFactory().target; } catch { return unavailable('factory-unavailable'); }
     probeCheck(report, 'factory-unavailable', 'pass');
     const originalLoop = symbols.original ? (loop as Record<symbol, unknown>)[symbols.original] ?? loop : loop;
-    if (originalLoop !== factory || !object(factory) || !object(factory.runtime) || !object(factory.runtime.ctx)) return unavailable('factory-identity');
+    if (!object(originalLoop) || !object(originalLoop.runtime) || !object(originalLoop.runtime.ctx)
+      || !object(factory) || (this.splitStore
+        ? originalLoop.factory !== factory || !['createAgent', 'resume', 'createFromData'].every(key => typeof factory[key] === 'function')
+        : originalLoop !== factory)) return unavailable('factory-identity');
     probeCheck(report, 'factory-identity', 'pass');
-    const loopContext = factory.runtime.ctx;
+    const loopContext = originalLoop.runtime.ctx;
     const registry = loopContext.registry;
     if (!object(registry) || typeof registry.values !== 'function') return unavailable('lifecycle-registry');
     probeCheck(report, 'lifecycle-registry', 'pass');
@@ -813,10 +866,10 @@ class NativeAdapter implements DshAdapter {
     const accounts = new Map<string, WorkspaceRecord>();
     for (const record of records) for (const id of record.sessionIds) if (!accounts.has(id)) accounts.set(id, record);
     const childrenByParent = this.childrenByParent(snapshots);
-    return snapshots.filter(({ header }) => archived.has(header.id) && header.origin !== 'subagent').map(({ header, sizeBytes }) => {
+    return snapshots.filter(({ header }) => archived.has(header.id) && header.origin !== 'subagent' && header.origin !== 'side').map(({ header, sizeBytes }) => {
       const children = this.descendants(header.id, childrenByParent, false);
       const workspace = accounts.get(header.id);
-      return { id: header.id, title: titleOf(this.cache, header), workspace: workspace?.title ?? workspace?.path ?? '',
+      return { id: header.id, title: titleOf(this.cached(header, true), header), workspace: workspace?.title ?? workspace?.path ?? '',
         sizeBytes: (sizeBytes ?? 0) + children.reduce((sum, child) => sum + (child.sizeBytes ?? 0), 0), descendantCount: children.length };
     });
   }
@@ -859,6 +912,7 @@ class NativeAdapter implements DshAdapter {
       const root = byId.get(sessionId);
       if (!root) throw new ArchiveError('session-missing', 'The session no longer exists.');
       if (root.header.origin === 'subagent') throw new ArchiveError('subagent-target', 'Move the parent conversation instead of an individual subagent.');
+      if (root.header.origin === 'side') throw new ArchiveError('side-conversation', 'Side conversations are managed by their source session.');
       const selected = [root, ...this.descendants(sessionId, children)];
       const ids = new Set(selected.map(({ header }) => header.id));
       for (const snapshot of selected) {
@@ -871,7 +925,12 @@ class NativeAdapter implements DshAdapter {
         }
       }
       for (const id of ids) for (const child of children.get(id) ?? []) {
-        if (!ids.has(child.header.id) && (child.header.origin !== undefined || child.header.isSeeded !== true || child.formatStatus !== 'current'))
+        if (ids.has(child.header.id)) continue;
+        const { origin, isSeeded } = child.header;
+        // Rewinds have their own sidebar entry. Hidden side conversations still need the source.
+        if (origin === 'side') throw new ArchiveError('side-conversation', 'This group includes a hidden side conversation that needs its source.');
+        const fork = origin === undefined || (this.splitStore && origin === 'rewind');
+        if (!fork || isSeeded !== true || child.formatStatus !== 'current')
           throw new ArchiveError('dependent-session', 'A legacy or ambiguous descendant may still depend on this conversation. Restore or migrate it before cleanup.');
       }
       const members: SessionMember[] = [];
@@ -902,7 +961,7 @@ class NativeAdapter implements DshAdapter {
     if (accounts.length > 1) throw new ArchiveError('ambiguous-workspace', 'A session is registered in multiple workspaces.');
     const account = accounts[0];
     const activity = (await this.ctx.waterfall!('workspace/session-activity', { sessionId: header.id }, async () => [])).map(normalizeActivity);
-    return { id: header.id, title: titleOf(this.cache, header), directory, revision, header: cloneHeader(header),
+    return { id: header.id, title: titleOf(this.cached(header, true), header), directory, revision, header: cloneHeader(header),
       ...(account?.record ? { workspaceId: account.id, workspacePath: account.record.path, accountIndex: account.record.sessionIds.indexOf(header.id) } : {}),
       archived: state.archivedSessionIds.includes(header.id), pinned: state.pinnedSessionIds.includes(header.id),
       loaded: this.sessions!.get(header.id) !== undefined, activity, sizeBytes };
@@ -1016,15 +1075,32 @@ class NativeAdapter implements DshAdapter {
     }
   }
   private async restoreProjections(member: SessionMember): Promise<void> {
+    if (this.splitStore) {
+      const data = await this.sessionData!.open(member.id, { mode: 'read' });
+      if (!sameSessionHeader(data.header, member.header)) throw new ArchiveError('restore-identity', 'Restored session identity changed before projection recovery.');
+      if (!Number.isSafeInteger(data.persistedEventCount) || data.persistedEventCount < 0)
+        throw new ArchiveError('restore-identity', 'The host could not verify the stored event count.');
+      const { states, meta } = data.getStates();
+      const rows: Record<string, unknown> = Object.create(null);
+      for (const [key, state] of Object.entries(meta)) {
+        // Read mode can append synthetic turn closers in memory. Never cache past the durable log.
+        if (state.stateVersion === undefined || !Number.isSafeInteger(state.seq) || state.seq < -1 || state.seq >= data.persistedEventCount) continue;
+        rows[key] = { ver: state.stateVersion, seq: state.seq, val: structuredClone(states[key]) };
+      }
+      await this.saveProjections(data.header, data.inheritedEventCount, rows);
+      return;
+    }
     const reader = await this.persistence!.open(member.id, 'read');
     try {
       if (!sameSessionHeader(reader.header, member.header)) throw new ArchiveError('restore-identity', 'Restored session identity changed before projection recovery.');
       const { events } = await reader.read();
-      const registry = service<{ restore(rows: object, events: unknown[], base: number, header: Header, inherited: number): { checkpoint: unknown } }>(this.ctx, 'sessionProjections')!;
-      const restored = registry.restore({}, events, 0, reader.header, reader.inheritedEventCount);
-      const header = reader.header;
-      await this.cache!.put(member.id, { formatVersion: header.version, createdAt: header.createdAt, ...(header.cwd === undefined ? {} : { cwd: header.cwd }), isSeeded: header.isSeeded ?? false, inheritedEventCount: reader.inheritedEventCount }, restored.checkpoint);
+      const restored = this.projections!.restore({}, events, 0, reader.header, reader.inheritedEventCount);
+      await this.saveProjections(reader.header, reader.inheritedEventCount, restored.checkpoint);
     } finally { await reader.close(); }
+  }
+  private saveProjections(header: Header, inheritedEventCount: number, rows: unknown): Promise<void> {
+    return this.cache!.put(header.id, { formatVersion: header.version, createdAt: header.createdAt,
+      ...(header.cwd === undefined ? {} : { cwd: header.cwd }), isSeeded: header.isSeeded ?? false, inheritedEventCount }, rows);
   }
   async removeRegistry(group: SessionGroup): Promise<void> {
     await this.requireSupported();
@@ -1059,8 +1135,9 @@ class NativeAdapter implements DshAdapter {
     }
     await this.registry!.enqueueOperation(async () => {
       const table = this.registry!.requireTable();
+      if (this.splitStore) await this.registry!.indexHeaders(restored.map(({ snapshot }) => snapshot.header));
       for (const { member, snapshot } of restored) {
-        await this.registry!.indexHeader(snapshot.header);
+        if (!this.splitStore) await this.registry!.indexHeader(snapshot.header);
         const account = member.workspaceId ? table.get(member.workspaceId) : undefined;
         if (member.workspaceId && account && account.path === member.workspacePath) {
           const record = await table.update(member.workspaceId, (current) => {
@@ -1083,7 +1160,7 @@ class NativeAdapter implements DshAdapter {
     });
     for (const { member, snapshot } of restored) {
       const header = snapshot.header;
-      const projections = this.cache?.cachedSnapshot(header);
+      const projections = this.cached(header);
       // A metadata-only native list summary restores visibility without creating an Agent or rewriting logs.
       this.ctx.emit!('api-session/added', {
         sessionId: member.id, updatedAt: header.createdAt, agentAvailable: false, running: false, blank: false,
@@ -1091,7 +1168,7 @@ class NativeAdapter implements DshAdapter {
         ...(typeof header.cwd === 'string' ? { cwd: header.cwd } : {}),
         ...(typeof header.parentSession === 'string' ? { parentSessionId: header.parentSession } : {}),
         ...(typeof header.origin === 'string' ? { origin: header.origin } : {}),
-        projections: { kind: 'cached', asOfSeq: 0, values: { ...(projections?.values ?? {}), title: member.title } },
+        projections: { kind: 'cached', asOfSeq: projections?.asOfSeq ?? 0, values: { ...(projections?.values ?? {}), title: member.title } },
       });
     }
   }
