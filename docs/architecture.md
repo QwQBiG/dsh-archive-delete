@@ -2,7 +2,7 @@
 
 [简体中文](architecture.zh-CN.md) · English
 
-The plugin supports DSH Desktop `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3` and `0.2.2-rc.5` on macOS and Windows with JSONL persistence. It uses the host's React instance, native controls, session storage, workspace registry and activity/lease services.
+The plugin supports DSH Desktop `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.5` and `0.3.0-rc.1` on macOS and Windows with JSONL persistence. It uses the host's React instance, native controls, session storage, workspace registry and activity/lease services.
 
 ## Modules
 
@@ -70,6 +70,12 @@ Moves stay on the same volume and preserve the original log bytes. The adapter u
 Before moving logs into staging, the store syncs the staging entry's parent directory. Purge syncs member-file removals, member-directory removals and manifest removal in order, then syncs the trash parent and terminal journal. POSIX uses directory fsync. Windows supports recovery from process interruption; durability after whole-machine power loss is not guaranteed. Deletion rechecks owned directory identities immediately before removing paths.
 
 Completed receipts keep identifiers and outcomes, with titles removed. The recent-result cache holds ten completed records and validates their contents on every read. Its ordering index expires after one minute; the next read picks up in-place edits even if the directory identity has not changed. Initial inventory and startup recovery take longer as history grows. Startup also cleans temporary files.
+
+## DSH 0.3 session APIs
+
+The adapter verifies the JSONL instance against the class loaded from the host. It reads titles from the projection cache. On restore, it opens the log through `sessionData.open` in read mode, checkpoints only states backed by stored events and uses `indexHeaders` to resolve working directories. Before releasing an idle agent, it matches the registered factory to the factory held by the active loop.
+
+A `rewind` branch has its own entry. It can remain after the source moves if it uses the current format and has a copied history. A `side` conversation relies on its source for access, so the group stays in place.
 
 ## Native lifecycle and leases
 

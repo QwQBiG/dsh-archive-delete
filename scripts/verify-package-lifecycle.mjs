@@ -28,14 +28,16 @@ const { runPluginCommand } = await host('@deepseek-ai/dsh-plugin-manager/operati
 const managerRequire = createRequire(nativeRequire.resolve('@deepseek-ai/dsh-plugin-manager/operations'));
 const { execa } = await import(pathToFileURL(managerRequire.resolve('execa')).href);
 const { Context, Service } = await host('@deepseek-ai/cordis');
-const { SessionStore } = await host('@deepseek-ai/dsh-session');
+const session = await host('@deepseek-ai/dsh-session');
+const { SessionStore } = session.SessionStore ? session : await host('@deepseek-ai/dsh-session-store');
+const SessionData = session.SessionStore ? undefined : (await host('@deepseek-ai/dsh-session-data-persisted')).PersistedSessionDataService;
 const { DomainFacility } = await host('@deepseek-ai/dsh-storage-domain');
 const { JsonStorageBackend } = await host('@deepseek-ai/dsh-storage-json');
 const { SessionProjectionRegistry } = await host('@deepseek-ai/dsh-session-projection');
 const { titleProjectionDefinition } = await host('@deepseek-ai/dsh-session-title');
 const { SessionProjectionCache } = await host('@deepseek-ai/dsh-session-projection-cache');
 const { WorkspaceRegistry } = await host('@deepseek-ai/dsh-workspace');
-const { HostConnectionService } = await host('@deepseek-ai/dsh-client-connection');
+const { HostConnectionService, ConnectionAuthentication } = await host('@deepseek-ai/dsh-client-connection');
 const jsonl = await host('@deepseek-ai/dsh-session-persistence-jsonl');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-package-lifecycle-')));
 const home = join(root, 'home'); const profile = join(home, 'profiles', 'web'); await mkdir(profile, { recursive: true });
@@ -44,7 +46,7 @@ const pnpmFile = process.env.DSH_PNPM_CLI ?? '/Applications/DeepSeek Harness.app
 let packageManager;
 try { await access(pnpmFile); packageManager = { command: process.execPath, args: [pnpmFile] }; }
 catch (error) { if (error.code !== 'ENOENT') throw error; packageManager = { command: 'pnpm', args: [] }; }
-const context = { profile: 'web', dir: profile, home, installAnchor: join(runtime, 'node_modules/@deepseek-ai/dsh/package.json'), cwd: process.cwd() };
+const context = { profile: 'web', dir: profile, home, overlays: [], overlayPaths: [], installAnchor: join(runtime, 'node_modules/@deepseek-ai/dsh/package.json'), cwd: process.cwd() };
 const { version: hostVersion } = JSON.parse(await readFile(context.installAnchor, 'utf8'));
 const options = { ...packageManager, execution: 'cli', outputBytes: 16384, lockWaitMs: 5000, lookupTimeoutMs: 5000, idleTimeoutMs: 15000,
   env: { DSH_HOME: home, npm_config_offline: 'true', npm_config_registry: 'http://127.0.0.1:9', npm_config_manage_package_manager_versions: 'false', PNPM_OFFLINE: 'true' } };
@@ -137,11 +139,15 @@ async function verifyLoaded(dependency, seedTrash = false) {
   const ctx = new Context(); ctx.provide('profileContext', { installAnchor: context.installAnchor }); ctx.provide('dshHomePath', () => home);
   const backend = new JsonStorageBackend(join(home, 'storages')); ctx.provide('storage', { backend: { get: () => backend } });
   const domains = new DomainFacility(ctx, { backend: 'json' }); ctx.provide('storageDomain', domains); const sessions = new SessionStore(ctx);
-  const projections = new SessionProjectionRegistry(ctx); projections.register(titleProjectionDefinition);
+  if (SessionData) new SessionData(ctx);
+  const projections = new SessionProjectionRegistry(ctx); await projections.register(titleProjectionDefinition);
   const cache = new SessionProjectionCache(ctx, { writeEveryEvents: 200, writeIntervalMs: 5000 }); await cache[Service.init]();
   await mkdir(join(home, 'sessions'), { recursive: true }); await jsonl.apply(ctx, { root: join(home, 'sessions'), compression: 'none' });
   const registry = new WorkspaceRegistry(ctx); await registry[Service.init]();
-  const connection = new HostConnectionService(ctx, ['127.0.0.1'], { isAuthenticated: () => true, authenticateApi: () => undefined });
+  const auth = ConnectionAuthentication && new ConnectionAuthentication(ctx);
+  const connection = auth ? new HostConnectionService(ctx, ['127.0.0.1'])
+    : new HostConnectionService(ctx, ['127.0.0.1'], { isAuthenticated: () => true, authenticateApi: () => undefined });
+  auth?.register({ authenticate: () => connection.browserPeer });
   const unmount = await plugin.apply(ctx);
   const handler = connection.createSharedFetchHandler('/api');
   async function request(body) {
@@ -154,12 +160,14 @@ async function verifyLoaded(dependency, seedTrash = false) {
     if (seedTrash) {
       const project = join(home, 'synthetic-upgrade-project'); await mkdir(project);
       const workspace = await registry.create(project, 'Synthetic upgrade project');
-      const prepared = sessions.prepare('synthetic-upgrade-retention', { meta: { cwd: project, createdAt: 1000 } });
-      const persistence = ctx.get('sessionPersistence'); const writer = await persistence.create(prepared.header, { inheritedEventCount: 0 });
+      const id = 'synthetic-upgrade-retention'; const meta = { cwd: project, createdAt: 1000 };
+      const header = SessionData ? session.buildSessionHeader(id, meta) : sessions.prepare(id, { meta }).header;
+      const persistence = ctx.get('sessionPersistence'); const writer = await persistence.create(header, { inheritedEventCount: 0 });
       await writer.append([{ type: 'session/title', seq: 0, time: 1001, data: { title: 'Synthetic upgrade retention', messageSeqs: [], source: { kind: 'user' } } }]);
       await writer.flush(); await writer.close();
-      await registry.indexHeader(prepared.header); await workspace.attachSession(prepared.id); await registry.archiveSession(prepared.id);
-      const preview = await request({ action: 'preview', operation: 'trash', ids: [prepared.id] });
+      if (SessionData) await registry.indexHeaders([header]); else await registry.indexHeader(header);
+      await workspace.attachSession(id); await registry.archiveSession(id);
+      const preview = await request({ action: 'preview', operation: 'trash', ids: [id] });
       const result = await request({ action: 'execute', previewId: preview.id, requestId: randomUUID() });
       assert.equal(result.items[0].status, 'moved'); overview = await request({ action: 'list' });
       assert.equal(overview.trash.length, 1);
@@ -194,6 +202,7 @@ const previousHosts = source.engines.dsh.split(' || ').filter(version => version
 const oldDshVersions = {
   '0.2.2-rc.3': '0.2.1-rc.3 || 0.2.1-rc.5',
   '0.2.2-rc.5': '0.2.1-rc.3 || 0.2.1-rc.5 || 0.2.2-rc.3',
+  '0.3.0-rc.1': '0.2.1-rc.3 || 0.2.1-rc.5 || 0.2.2-rc.3 || 0.2.2-rc.5',
 }[hostVersion] ?? (process.env.DSH_CANDIDATE_VERSION === hostVersion ? previousHosts.join(' || ') : undefined);
 const oldEngines = oldDshVersions ? { ...source.engines, dsh: oldDshVersions } : source.engines;
 await writeFile(join(oldSource, 'package.json'), JSON.stringify({ name: source.name, version: oldVersion, type: 'module', license: source.license,

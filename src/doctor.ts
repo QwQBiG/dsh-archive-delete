@@ -183,7 +183,7 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorReport> {
     report.host.manifest = hostManifest; report.host.version = installed.version;
     const match = isSupportedDshVersion(installed.version);
     add('host-version', match ? 'pass' : 'fail', match ? 'host-version-matches' : 'host-version-mismatch',
-      `Selected runtime: DSH ${installed.version}; supported: ${SUPPORTED_DSH_VERSION_LABEL}.${match ? ' This does not identify a running process.' : ' Install a supported DSH Desktop version, then fully quit and reopen it.'}`,
+      `Selected runtime: DSH ${installed.version}; supported: ${SUPPORTED_DSH_VERSION_LABEL}.${match ? ' This does not identify a running process.' : ' For a pinned desktop, choose a plugin release that supports this DSH version.'}`,
       `所选运行时：DSH ${installed.version}；支持：${SUPPORTED_DSH_VERSION_LABEL}。${match ? '此结果不代表已识别正在运行的进程。' : '请使用支持的 DSH 桌面端版本，然后完全退出并重新打开。'}`, hostManifest);
   } catch {
     report.host.source = 'unresolved';

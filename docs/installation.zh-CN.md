@@ -4,7 +4,7 @@
 
 ## 在 DSH 桌面端安装
 
-适用于 macOS 和 Windows 上的官方 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5**，会话存储需使用 JSONL。
+下方 v0.0.9 安装包适用于 macOS 和 Windows 上的官方 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5**，会话存储需使用 JSONL。
 
 打开 **插件 → 添加插件**，输入以下 URL 并启用：
 
@@ -76,6 +76,8 @@ https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9
 手动升级时，在同一 profile 的 **添加插件** 中输入新版 Release URL，管理器会按包名替换依赖。通过 URL 安装的版本，每次升级都需要使用新 URL；`pnpm update` 无法自动找到它。
 
 ## 升级 DSH 桌面端后
+
+如果你锁定了桌面端版本，按当前版本选择插件即可。DSH `0.2.2-rc.5` 可以继续使用 v0.0.9。DSH `0.3.0-rc.1` 需要支持新会话接口的插件包，适配代码已在开发版中。
 
 如果 DSH 将已安装的插件标为不兼容，先看最新发行版支持哪些宿主。有兼容的新包时，在同一 profile 的 **插件 → 添加插件** 输入新包地址，管理器会原位替换已装插件。需要退回受支持的桌面端版本时，先备份 `DSH_HOME`，再使用完整的官方安装包。 [插件发行版](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)
 

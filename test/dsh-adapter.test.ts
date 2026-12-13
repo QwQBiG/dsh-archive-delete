@@ -55,7 +55,7 @@ async function fixture() {
     sessionProjections: { restore: (_rows: object, events: unknown[]) => ({ checkpoint: { title: (events[0] as { title: string }).title } }) },
     sessionProjectionCache: {
       put: async (id: string, _identity: unknown, rows: { title: string }) => { projection.set(id, rows.title); },
-      cachedSnapshot: (header: JsonObject) => ({ values: { title: projection.get(String(header.id)) } }),
+      cachedSnapshot: (header: JsonObject) => ({ asOfSeq: 17, values: { title: projection.get(String(header.id)) } }),
       requireTable: () => ({ delete: async (id: string) => { projection.delete(id); } }),
     },
     waterfall: async (_event, request) => busy.has(request.sessionId) ? [{ kind: 'schedule', label: 'Reminder' }] : [],
@@ -152,7 +152,7 @@ test('adapter and storage admit only explicitly supported host manifests', async
     const ctx = { ...f.ctx, profileContext: { installAnchor: anchor }, dshHomePath: () => f.home };
     for (const [version, expected] of [
       ['0.2.1-rc.3', true], ['0.2.1-rc.5', true], ['0.2.2-rc.3', true], ['0.2.2-rc.5', true],
-      ['0.2.1-rc.4', false], ['0.2.1-rc.6', false], ['0.2.2-rc.2', false], ['0.2.2-rc.4', false], ['0.2.2', false], ['0.3.0', false],
+      ['0.2.1-rc.4', false], ['0.2.1-rc.6', false], ['0.2.2-rc.2', false], ['0.2.2-rc.4', false], ['0.2.2', false], ['0.3.0', false], ['0.3.0-rc.2', false],
     ] as const) {
       await writeFile(anchor, JSON.stringify({ name: '@deepseek-ai/dsh', version }));
       const adapter = await createDshAdapter(ctx, { home: f.home, platform: 'darwin', lockExclusive: async () => {} });
@@ -186,7 +186,7 @@ test('startup reports the required and current version before creating storage a
     });
     assert.equal(warnings.length, 1);
     assert.deepEqual(info, []);
-    assert.match(warnings[0]!, /0\.2\.1-rc\.3.*0\.2\.1-rc\.2.*Update DSH Desktop/);
+    assert.match(warnings[0]!, /0\.2\.1-rc\.2.*Choose a compatible plugin version.*0\.2\.1-rc\.3/);
     await assert.rejects(access(join(f.home, 'archive-delete')), { code: 'ENOENT' });
     assert.ok(handler);
     const request = (body: unknown) => new Request('http://127.0.0.1/api/dsh-archive-delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -195,7 +195,7 @@ test('startup reports the required and current version before creating storage a
     assert.equal(body.ok, true);
     assert.equal(body.value.support.supported, false);
     assert.equal(body.value.support.version, '0.2.1-rc.2');
-    assert.match(body.value.support.reason, /Update DSH Desktop/);
+    assert.match(body.value.support.reason, /Choose a compatible plugin version/);
     const rejected = await handler(request({ action: 'preview', operation: 'trash', ids: ['session'] }));
     assert.equal(rejected.status, 422);
     assert.match(await rejected.text(), /unsupported-host/);
@@ -371,6 +371,8 @@ test('registry remove/restore keeps unrelated concurrent state and restores to a
     assert.deepEqual(f.state().archivedSessionIds, ['unrelated', 'parent']);
     assert.deepEqual(f.table.get('workspace')!.sessionIds, ['parent', 'fork']);
     assert.equal(f.events.at(-1)![0], 'api-session/added');
+    const summary = f.events.at(-1)![1][0] as { projections: { asOfSeq: number } };
+    assert.equal(summary.projections.asOfSeq, 17);
     await f.adapter.restoreRegistry(group);
     assert.deepEqual(f.table.get('workspace')!.sessionIds, ['parent', 'fork']);
   } finally { await f.cleanup(); }

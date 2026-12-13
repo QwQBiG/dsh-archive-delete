@@ -23,6 +23,8 @@
 
 ## Install
 
+**DSH 0.3.0-rc.1** support is in development. The **v0.0.9** package below works with the listed 0.2 builds, including pinned installations.
+
 In DSH Desktop, open **Plugins → Add plugin** and paste the package URL.
 
 ```text

@@ -7,7 +7,7 @@ import { ArchiveClientController, ClientTransportError, type ClientState } from 
 import { UpdateClientController } from '../src/update-client.js';
 import { ArchiveDialogView, PreviewContent, ResultContent, StorageResultContent, en, zh, translator, localizeReason, type NativePrimitives } from '../src/client-ui.js';
 import { FILE_KINDS } from '../src/storage-classification.js';
-import { ArchiveError, PACKAGE_NAME, type ArchiveApi, type BatchResult, type Overview, type Preview, type StorageOverview } from '../src/contracts.js';
+import { ArchiveError, PACKAGE_NAME, SUPPORTED_DSH_VERSION_LABEL, type ArchiveApi, type BatchResult, type Overview, type Preview, type StorageOverview } from '../src/contracts.js';
 import { emptyIdleReleaseDiagnostics } from '../src/host-diagnostics.js';
 
 const overview: Overview = {
@@ -195,18 +195,22 @@ test('storage API refuses invalid byte counts, writable categories, absolute pat
   }
 });
 
-test('an incompatible host shows current version, required version and upgrade instructions in either language', () => {
-  const state: ClientState = { ...viewDefaults(), open: true, tab: 'archived', page: 0, overview: { ...overview, support: {
-    supported: false, version: '0.2.1-rc.2', platform: 'win32',
-    reason: 'DSH Desktop 0.2.1-rc.3 is required; the current runtime is 0.2.1-rc.2. Update DSH Desktop to the required version, then restart this plugin.',
-  } }, selected: [], loading: false, busy: false, preview: null, result: null, error: null, uncertainRequest: false };
-  for (const language of ['en', 'zh'] as const) {
-    const html = renderToStaticMarkup(<ArchiveDialogView state={state} controller={new ArchiveClientController(api)} primitives={primitives} t={translator(language)} />);
-    assert.match(html, /0\.2\.1-rc\.2/);
-    assert.match(html, /0\.2\.1-rc\.3/);
-    assert.ok(html.includes(language === 'en' ? 'Update DSH Desktop' : '请将 DSH 桌面端更新至'));
-    assert.ok(!html.includes('current runtime is'));
-    assert.match(html, /disabled=""/);
+test('version diagnostics let users keep a pinned host with either current or legacy responses', () => {
+  for (const diagnostic of [
+    { reasonCode: 'host-version' },
+    { reason: 'DSH Desktop 0.2.1-rc.3 is required; the current runtime is 0.2.1-rc.2. Update DSH Desktop to the required version, then restart this plugin.' },
+  ]) {
+    const state: ClientState = { ...viewDefaults(), open: true, tab: 'archived', page: 0, overview: { ...overview, support: {
+      supported: false, version: '0.2.1-rc.2', platform: 'win32', ...diagnostic,
+    } }, selected: [], loading: false, busy: false, preview: null, result: null, error: null, uncertainRequest: false };
+    for (const language of ['en', 'zh'] as const) {
+      const html = renderToStaticMarkup(<ArchiveDialogView state={state} controller={new ArchiveClientController(api)} primitives={primitives} t={translator(language)} />);
+      assert.equal(html.split('0.2.1-rc.2').length, 2);
+      assert.equal(html.split(SUPPORTED_DSH_VERSION_LABEL).length, 2);
+      assert.ok(html.includes(language === 'en' ? 'compatible plugin release' : '兼容的插件版本'));
+      assert.doesNotMatch(html, /Update DSH Desktop|请将 DSH 桌面端更新至/);
+      assert.match(html, /disabled=""/);
+    }
   }
 });
 
@@ -237,6 +241,10 @@ test('pending rows expose explicit cancellation-and-review while staying outside
 });
 
 test('known host refusal reasons are localized while unfamiliar diagnostics retain their fallback', () => {
+  for (const locale of ['en', 'zh'] as const) {
+    const t = translator(locale);
+    assert.equal(localizeReason('side-conversation', 'Host detail', t), t('reasonSide'));
+  }
   assert.equal(localizeReason('active', 'English host detail', translator('zh')), zh.reasonActive);
   assert.equal(localizeReason('source-changed', 'English host detail', translator('zh')), zh.reasonChanged);
   assert.equal(localizeReason('ambiguous-lifecycle', 'English host detail', translator('zh')), zh.reasonLifecycle);

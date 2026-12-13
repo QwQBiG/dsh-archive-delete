@@ -64,12 +64,13 @@ export const en = {
   reasonPending: 'This conversation is already pending. Cancel waiting and review for a fresh confirmation.',
   reasonArchived: 'Only archived conversations can be moved to trash.',
   reasonMissing: 'The selected record no longer exists. Refresh the list.',
+  reasonSide: 'This session has a side conversation that only opens from its source. Both will stay in DSH.',
   reasonLineage: 'A related conversation has uncertain ownership. This group is protected.',
   reasonPath: 'The storage location could not be verified. Refresh and review again.',
   reasonConflict: 'The restore destination already contains files. Check that location before retrying.',
   reasonOverlap: 'These selections share a related conversation. Select each group once.',
   reasonPlatform: 'This release supports macOS and Windows Desktop.',
-  reasonVersion: 'DSH Desktop {required} is required. Current version: {current}. Update DSH Desktop to {required}, then restart this plugin.',
+  reasonVersion: 'To keep your current DSH version, choose a compatible plugin release. This release supports DSH Desktop {required}.',
   reasonBackend: 'The official JSONL storage backend is required.',
   reasonCapabilities: 'Required DSH services are unavailable or incompatible.',
   reasonInitialization: 'Archive storage could not be initialized. Check the host diagnostics and reload the plugin.',
@@ -163,12 +164,13 @@ export const zh: Record<TextKey, string> = {
   reasonPending: '此会话已处于待处理状态，请取消等待并重新核对后确认。',
   reasonArchived: '只有已归档会话可以移入回收站。',
   reasonMissing: '所选记录已不存在，请刷新列表。',
+  reasonSide: '关联的旁支对话需要从原会话打开，已保留这组会话。',
   reasonLineage: '关联会话的归属不明确，已保护此组记录。',
   reasonPath: '存储位置校验失败，请刷新后重新核对。',
   reasonConflict: '恢复位置已存在文件，请检查该位置后重试。',
   reasonOverlap: '所选目标包含同一个关联会话，请勿重复选择同组记录。',
   reasonPlatform: '此版本支持 macOS 和 Windows 桌面端。',
-  reasonVersion: '需要 DSH 桌面端 {required}，当前版本为 {current}。请将 DSH 桌面端更新至 {required}，然后重新启动此插件。',
+  reasonVersion: '如需保留当前 DSH 版本，请选用兼容的插件版本。本版插件支持 DSH 桌面端 {required}。',
   reasonBackend: '需要使用官方 JSONL 存储后端。',
   reasonCapabilities: '所需的 DSH 服务不可用或不兼容。',
   reasonInitialization: '回收站存储初始化失败，请检查宿主诊断后重新加载插件。',
@@ -220,7 +222,7 @@ export function localizeReason(code: string | undefined, message: string, t: Tra
     'recovery-required': 'reasonRecovery', 'cancel-review-required': 'reasonCancelReview', 'operation-interrupted': 'reasonInterrupted', 'purge-interrupted': 'reasonInterrupted',
     'already-pending': 'reasonPending', 'not-archived': 'reasonArchived',
     'session-missing': 'reasonMissing', 'missing-session': 'reasonMissing', 'session-not-found': 'reasonMissing',
-    'dependent-session': 'reasonLineage', 'ambiguous-lineage': 'reasonLineage', 'ambiguous-workspace': 'reasonLineage',
+    'side-conversation': 'reasonSide', 'dependent-session': 'reasonLineage', 'ambiguous-lineage': 'reasonLineage', 'ambiguous-workspace': 'reasonLineage',
     'unsafe-path': 'reasonPath', 'unsafe-lock': 'reasonPath', 'unknown-file': 'reasonPath', 'unknown-artifact': 'reasonPath',
     'path-conflict': 'reasonConflict', 'restore-conflict': 'reasonConflict', 'overlapping-targets': 'reasonOverlap',
     'store-busy': 'reasonStoreBusy',
@@ -247,11 +249,11 @@ function diagnosticRows<T>(items: readonly T[], identity: (item: T) => string): 
 function supportReason(status: SupportStatus, t: Translate): string {
   const message = status.reason;
   const reasonKeys: Record<string, keyof typeof en> = { 'host-platform': 'reasonPlatform', 'session-backend': 'reasonBackend', 'session-services': 'reasonCapabilities', 'workspace-services': 'reasonCapabilities', 'projection-services': 'reasonCapabilities' };
-  if (status.reasonCode === 'host-version') return t('reasonVersion', { required: SUPPORTED_DSH_VERSION_LABEL, current: status.version });
+  if (status.reasonCode === 'host-version') return t('reasonVersion', { required: SUPPORTED_DSH_VERSION_LABEL });
   if (status.reasonCode && reasonKeys[status.reasonCode]) return t(reasonKeys[status.reasonCode]!);
   if (!message) return t('reasonCapabilities');
   if (message.startsWith('Only macOS')) return t('reasonPlatform');
-  if (!isSupportedDshVersion(status.version) && message.startsWith('DSH Desktop ') && message.includes(' is required;')) return t('reasonVersion', { required: SUPPORTED_DSH_VERSION_LABEL, current: status.version });
+  if (!isSupportedDshVersion(status.version) && message.startsWith('DSH Desktop ') && message.includes(' is required;')) return t('reasonVersion', { required: SUPPORTED_DSH_VERSION_LABEL });
   if (message.includes('official JSONL')) return t('reasonBackend');
   if (message.includes('Another DSH process')) return t('reasonStoreBusy');
   if (message.startsWith('Archive storage could not be initialized')) return t('reasonInitialization');
