@@ -14,8 +14,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.9">
-    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-en.gif?view=0.0.9" alt="DSH Desktop demo of moving two conversations to trash, restoring them, and scanning workspace storage" width="900">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.10">
+    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-en.gif?view=0.0.10" alt="DSH Desktop demo of moving two conversations to trash, restoring them, and scanning workspace storage" width="900">
   </picture>
 </p>
 
@@ -23,17 +23,17 @@
 
 ## Install
 
-**DSH 0.3.0-rc.1** support is in development. The **v0.0.9** package below works with the listed 0.2 builds, including pinned installations.
-
-In DSH Desktop, open **Plugins → Add plugin** and paste the package URL.
+In DSH Desktop, open **Plugins → Add plugin** and paste the URL below. Once installed, choose **Enable now**.
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
 ```
 
-Already installed? In plugin details, choose **Check → Review update** and confirm the version. If GitHub times out, paste the [npm package URL](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz) into **Add plugin**.
+**Plugin disabled after a Desktop upgrade?** Follow the steps above in the same profile to replace it in place. If prompted, quit DSH completely and reopen it.
 
-**Compatibility**　macOS and Windows · JSONL · DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3 and 0.2.2-rc.5. [Installation and troubleshooting](docs/installation.md)
+If the plugin is running, choose **Check → Review update** and confirm the version. If GitHub times out, paste the [npm package URL](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.10.tgz) into **Add plugin**.
+
+**Compatibility**　macOS and Windows · JSONL · DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3, 0.2.2-rc.5 and 0.3.0-rc.1. [Installation and troubleshooting](docs/installation.md)
 
 ## Manage archives and storage
 
@@ -48,19 +48,19 @@ Already installed? In plugin details, choose **Check → Review update** and con
 
 **Archived session menu**
 
-![Archived session menu with a trash icon beside Move to trash](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archive-menu.png?view=0.0.9)
+![Archived session menu with a trash icon beside Move to trash](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archive-menu.png?view=0.0.10)
 
 **Archived conversations**
 
-![Two archived conversations selected, with the count and estimated size in the footer](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.9)
+![Two archived conversations selected, with the count and estimated size in the footer](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-archives.png?view=0.0.10)
 
 **Trash**
 
-![Two selected conversations in trash with their measured total and the restore action](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-trash.png?view=0.0.9)
+![Two selected conversations in trash with their measured total and the restore action](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-trash.png?view=0.0.10)
 
 **Workspace storage**
 
-![The workspace storage total followed by the three largest folders, their sizes and shares](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-storage.png?view=0.0.9)
+![The workspace storage total followed by the three largest folders, their sizes and shares](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/en-storage.png?view=0.0.10)
 
 </details>
 
