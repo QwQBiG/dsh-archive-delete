@@ -4,12 +4,12 @@
 
 ## 在 DSH 桌面端安装
 
-下方 v0.0.9 安装包适用于 macOS 和 Windows 上的官方 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5**，会话存储需使用 JSONL。
+下方 v0.0.10 安装包适用于 macOS 和 Windows 上的官方 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1**，会话存储需使用 JSONL。
 
 打开 **插件 → 添加插件**，输入以下 URL 并启用：
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
 ```
 
 Release 安装包可直接使用。提示重启时，请完全退出 DSH 再重新打开：macOS 使用 **⌘Q／退出**，Windows 使用 **退出**。如果 DSH 仍驻留在 Windows 托盘，也要从托盘菜单退出。
@@ -59,10 +59,10 @@ DSH 运行期间，插件每天检查一次 GitHub。要手动检查，可在插
 2. 回到插件的 **详情**，输入该版本号，点击下载链接保存 `.tgz` 文件。
 3. 在同一 profile 打开 **插件 → 添加插件**，粘贴所下载文件的完整路径。也可以复制下载链接地址，直接粘贴到 **添加插件**。安装后，在插件详情核对正在运行的版本。
 
-如果旧版插件还没有 npm 版本输入框，可以直接在 **添加插件** 粘贴安装包地址。在上面列出的 DSH 桌面端版本上，可用下面的地址从 v0.0.8 升级到 v0.0.9。
+即使旧版插件已被停用，也可以把下面的 npm 地址粘贴到 **添加插件**，从 v0.0.9 升级到 v0.0.10。
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9.tgz
+https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.10.tgz
 ```
 
 ### 查看安装状态
@@ -77,9 +77,13 @@ https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9
 
 ## 升级 DSH 桌面端后
 
-如果你锁定了桌面端版本，按当前版本选择插件即可。DSH `0.2.2-rc.5` 可以继续使用 v0.0.9。DSH `0.3.0-rc.1` 需要支持新会话接口的插件包，适配代码已在开发版中。
+DSH `0.3.0-rc.1` 会停用 v0.0.9，插件里的更新按钮也会随之消失。可以直接覆盖安装，保留原来的回收站。
 
-如果 DSH 将已安装的插件标为不兼容，先看最新发行版支持哪些宿主。有兼容的新包时，在同一 profile 的 **插件 → 添加插件** 输入新包地址，管理器会原位替换已装插件。需要退回受支持的桌面端版本时，先备份 `DSH_HOME`，再使用完整的官方安装包。 [插件发行版](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)
+1. 在原来的 profile 中打开 **插件 → 添加插件**，粘贴本页顶部的 v0.0.10 安装包地址。
+2. 安装完成后，点击 **立即启用**。如果已关闭安装窗口，打开插件详情页的启用开关。
+3. 按提示完全退出并重新打开 DSH，确认详情页显示 v0.0.10 且组件正在运行。
+
+锁定在 `0.2.2-rc.5` 的用户也可以安装 v0.0.10。其他桌面端版本请先核对[发行说明](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)中的兼容列表。
 
 如果安装、升级或卸载时提示找不到桌面端的 `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`，并报 `MODULE_NOT_FOUND`，请检查 DSH 桌面端的安装目录。缺少内置运行时会阻止插件管理器工作。请用完整的官方安装包修复或重装桌面端，并保留原来的 `DSH_HOME`。将 Doctor 指向桌面端的打包运行时后，可以检查是整套运行时缺失，还是 pnpm 入口缺失。 [DSH 运行时问题](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
 
@@ -90,7 +94,7 @@ https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.9
 日常使用建议通过桌面端插件管理器安装。通过 CLI 管理 Desktop profile 时，请先退出 DSH：
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz
+dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
 ```
 
 检查 `<DSH_HOME>/profiles/desktop/package.json`，`dsh.profile.bundles` 中应包含一次包名。CLI 仅安装依赖时，补上该条目并保留其他字段：
@@ -112,7 +116,7 @@ dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/re
 安装后，打开管理弹窗，并在插件详情中确认组件处于运行状态。成功启动时，日志还会出现：
 
 ```text
-[archive-delete] v0.0.9 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.10 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 插件无法加载时，可以用 Doctor 检查 profile 登记、包文件、宿主版本和存储访问。使用 Node 24+，并将路径替换为实际的 home、profile 和 runtime：
@@ -146,15 +150,15 @@ dsh plugin --profile desktop remove @qwqbig/dsh-archive-delete
 
 ## 下载校验
 
-需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.9/qwqbig-dsh-archive-delete-0.0.9.tgz.sha256) 保存在安装包旁边，再执行：
+需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz.sha256) 保存在安装包旁边，再执行：
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.10.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.9.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.10.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.10.tgz.sha256
 ```
 
 ## 排错
@@ -163,7 +167,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.9.tgz.sha256
 | --- | --- |
 | 已安装包但没有管理按钮 | 检查当前 profile、bundle 条目和启动日志 |
 | `skipping profile bundle … cannot resolve` | 重装依赖，或在卸载后移除残留 bundle 条目 |
-| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` 和 JSONL 存储；弹窗显示检测到的版本 |
+| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` 和 JSONL 存储；弹窗显示检测到的版本 |
 | 桌面端内置 `pnpm.mjs` 报 `MODULE_NOT_FOUND` | 用 Doctor 检查桌面端安装并修复缺失的运行时，见 [升级 DSH 桌面端后](#升级-dsh-桌面端后) |
 | `ERR_PNPM_IGNORED_BUILDS` | 核对请求脚本的具体包；本 Release 包已预编译 |
 | `duplicated mapping key` | 修复 profile 的 `pnpm-workspace.yaml` 中重复／无效的 `allowBuilds` 键，含 `:` 的键加引号 |

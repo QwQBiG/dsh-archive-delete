@@ -2,7 +2,7 @@
 
 [简体中文](CHANGELOG.zh-CN.md) · English
 
-## 0.0.10 (unreleased)
+## 0.0.10
 
 - Support DSH Desktop `0.3.0-rc.1` on macOS and Windows. Restore titles and workspace indexes from the original JSONL logs.
 - Keep independent rewind branches when moving their archived source. If the source has a side conversation, keep the group in place and explain why.
