@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.zh-CN.md) · English
 
+## 0.0.11
+
+- Support DSH Desktop `0.3.0-rc.4` on macOS and Windows. If Desktop disabled v0.0.10, use **Add plugin** in the same profile to upgrade and keep your trash.
+
 ## 0.0.10
 
 - Support DSH Desktop `0.3.0-rc.1` on macOS and Windows. Restore titles and workspace indexes from the original JSONL logs.

@@ -14,8 +14,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.10">
-    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=0.0.10" alt="在 DSH 桌面端将两条会话移入回收站、恢复两条会话，并扫描工作区存储" width="900">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.11">
+    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=0.0.11" alt="在 DSH 桌面端将两条会话移入回收站、恢复两条会话，并扫描工作区存储" width="900">
   </picture>
 </p>
 
@@ -26,14 +26,14 @@
 在 DSH 桌面端打开 **插件 → 添加插件**，粘贴下方地址。安装完成后，点击 **立即启用**。
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
 ```
 
 **升级 DSH 后插件显示不兼容？** 在原来的环境里按上面的步骤覆盖安装即可。启用后如提示重启，请完全退出 DSH 再打开。
 
-如果插件仍在运行，在插件详情点 **检查更新 → 查看并升级**，核对版本后确认。GitHub 连接超时时，也可以把 [npm 安装包链接](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.10.tgz) 粘贴到 **添加插件**。
+如果插件仍在运行，在插件详情点 **检查更新 → 查看并升级**，核对版本后确认。GitHub 连接超时时，也可以把 [npm 安装包链接](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz) 粘贴到 **添加插件**。
 
-**适用版本**　macOS、Windows · JSONL · DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1。[安装与排错](docs/installation.zh-CN.md)
+**适用版本**　macOS、Windows · JSONL · DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.4。[安装与排错](docs/installation.zh-CN.md)
 
 ## 管理归档与存储
 
@@ -48,19 +48,19 @@ https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-ds
 
 **归档会话菜单**
 
-![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=0.0.10)
+![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=0.0.11)
 
 **已归档**
 
-![已勾选两条归档会话，底栏显示数量和估算大小](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.10)
+![已勾选两条归档会话，底栏显示数量和估算大小](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.11)
 
 **回收站**
 
-![回收站中已选中的两条会话、实测总大小和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=0.0.10)
+![回收站中已选中的两条会话、实测总大小和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=0.0.11)
 
 **工作区存储**
 
-![工作区扫描总量，以及占用最大的三个目录、大小和占比](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=0.0.10)
+![工作区扫描总量，以及占用最大的三个目录、大小和占比](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=0.0.11)
 
 </details>
 

@@ -2,6 +2,10 @@
 
 简体中文 · [English](CHANGELOG.md)
 
+## 0.0.11
+
+- 适配 macOS 和 Windows 上的 DSH Desktop `0.3.0-rc.4`。如果桌面端已停用 v0.0.10，在原来的环境中通过「添加插件」覆盖安装即可，回收站里的会话会保留。
+
 ## 0.0.10
 
 - 适配 macOS 和 Windows 上的 DSH Desktop `0.3.0-rc.1`。恢复会话时重建标题和工作区索引，沿用原始 JSONL 日志。

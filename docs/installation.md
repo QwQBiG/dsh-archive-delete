@@ -4,12 +4,12 @@
 
 ## Install in DSH Desktop
 
-Use the v0.0.10 package below with official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1** on macOS or Windows, with JSONL storage.
+Use the v0.0.11 package below with official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS or Windows, with JSONL storage.
 
 Open **Plugins → Add plugin**, enter this URL, and enable the plugin:
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
 ```
 
 The Release package is ready to use. If DSH asks for a restart, fully quit and reopen it: use **⌘Q / Quit** on macOS or **Exit/Quit** on Windows. If DSH stays in the Windows tray, quit from its tray menu too.
@@ -59,10 +59,10 @@ If GitHub times out, is unreachable or limits requests, open **Details** to see 
 2. Enter that version number in **Details** and follow the download link to save its `.tgz` file.
 3. In the same profile, open **Plugins → Add plugin** and paste the file’s full path. You can also copy the download link’s address into **Add plugin**. After installation, check the running version in plugin details.
 
-To upgrade from v0.0.9 to v0.0.10 even when the old plugin is disabled, paste this npm URL directly into **Add plugin**.
+To upgrade from v0.0.10 to v0.0.11 even when the old plugin is disabled, paste this npm URL directly into **Add plugin**.
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.10.tgz
+https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz
 ```
 
 ### Installation status
@@ -77,13 +77,13 @@ To upgrade manually, add the new version's Release URL through **Add plugin** in
 
 ## After upgrading DSH Desktop
 
-DSH `0.3.0-rc.1` disables v0.0.9, so the plugin’s update button disappears. You can replace it in place and keep your trash.
+DSH `0.3.0-rc.4` disables v0.0.10, so the plugin’s update button disappears. You can replace it in place and keep your trash.
 
-1. In the same profile, open **Plugins → Add plugin** and paste the v0.0.10 URL at the top of this page.
+1. In the same profile, open **Plugins → Add plugin** and paste the v0.0.11 URL at the top of this page.
 2. Choose **Enable now**. If you closed the installer, turn on the switch in plugin details.
-3. If prompted, fully quit and reopen DSH. Check that plugin details show v0.0.10 and the component is running.
+3. If prompted, fully quit and reopen DSH. Check that plugin details show v0.0.11 and the component is running.
 
-If you pinned Desktop to `0.2.2-rc.5`, you can also install v0.0.10. For other builds, check the supported versions in the [release notes](https://github.com/QwQBiG/dsh-archive-delete/releases/latest).
+If you pinned Desktop to `0.2.2-rc.5` or `0.3.0-rc.1`, you can also install v0.0.11. For other builds, check the supported versions in the [release notes](https://github.com/QwQBiG/dsh-archive-delete/releases/latest).
 
 If install, update or removal fails with `MODULE_NOT_FOUND` for Desktop's `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`, check the application installation. A missing bundled runtime blocks the plugin manager. Repair or reinstall Desktop from a complete official installer and keep your `DSH_HOME`. Doctor can report the missing runtime or pnpm entry when pointed at the packaged Desktop runtime. [DSH runtime report](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
 
@@ -94,7 +94,7 @@ Daily checks run while a compatible plugin is loaded. If DSH blocks the plugin a
 For everyday use, install through the Desktop plugin manager. If you manage the Desktop profile through the CLI, quit DSH first:
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz
+dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
 ```
 
 Check `<DSH_HOME>/profiles/desktop/package.json`. `dsh.profile.bundles` must contain the package name once. Add the entry if the CLI only installed the dependency, preserving the other fields:
@@ -116,7 +116,7 @@ Start DSH and open the management dialog. If a standalone CLI rejects the reserv
 To check that the plugin has loaded, open its management dialog and look for a running component in the plugin details. A successful startup also writes this log line:
 
 ```text
-[archive-delete] v0.0.10 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.11 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 If the plugin does not load, Doctor can check profile registration, package files, the host version and storage access. Use Node 24+ and substitute your actual home, profile and runtime paths:
@@ -150,15 +150,15 @@ Remove this package's entry from the same profile's `dsh.profile.bundles` if it 
 
 ## Download checksum
 
-To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.10/qwqbig-dsh-archive-delete-0.0.10.tgz.sha256) beside a downloaded package:
+To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz.sha256) beside a downloaded package:
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.10.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.10.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.10.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.11.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 ```
 
 ## Troubleshooting
@@ -167,7 +167,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.10.tgz.sha256
 | --- | --- |
 | Installed package, no management button | Check the current profile, bundle entry and startup log |
 | `skipping profile bundle … cannot resolve` | Reinstall the dependency, or remove its stale bundle entry after uninstall |
-| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` with JSONL storage; the dialog reports the detected version |
+| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` with JSONL storage; the dialog reports the detected version |
 | `MODULE_NOT_FOUND` for Desktop's bundled `pnpm.mjs` | Check the Desktop installation with Doctor and repair the missing runtime. See [After upgrading DSH Desktop](#after-upgrading-dsh-desktop) |
 | `ERR_PNPM_IGNORED_BUILDS` | Check which package requests a script; this Release package is precompiled |
 | `duplicated mapping key` | Repair duplicate/malformed `allowBuilds` keys in the profile's `pnpm-workspace.yaml`; quote keys containing `:` |
