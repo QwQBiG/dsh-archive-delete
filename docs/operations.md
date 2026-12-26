@@ -72,6 +72,8 @@ Each storage scan can be cancelled independently of other operations. Its result
 
 ## Update recovery
 
+For upgrades through Versions or Discover, check the result in Desktop. The states below cover tarball upgrades confirmed in the plugin.
+
 | Status | Action |
 | --- | --- |
 | `installing` | Wait for the native manager; the plugin keeps checking its status |

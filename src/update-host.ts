@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { ArchiveError, PACKAGE_NAME, isSupportedDshVersion } from './contracts.js';
 import type { HostContext } from './dsh-adapter.js';
 import { assertCanonicalStoragePath, assertLocalStoragePath, assertPrivateDirectory, isWithin, readBoundedJson, samePath } from './filesystem.js';
+import { desktopPackageManager } from './doctor.js';
 import { readHostManifest } from './host-manifest.js';
 import { PLUGIN_VERSION } from './version.js';
 import type { HostUpdateResult, InstalledUpdateTarget, UpdateHost } from './update-host-types.js';
@@ -95,7 +96,11 @@ export async function createUpdateHost(ctx: HostContext): Promise<UpdateHost> {
     const row: unknown = matches[0];
     if (matches.length !== 1 || !object(row) || row.installed !== true || row.availability !== 'profile' || row.removable !== true
       || row.version !== target.version || typeof row.source !== 'string' || row.error !== undefined) throw invalidTarget();
-    return { version: target.version, source };
+    // Only Desktop can determine which profile sources it can update in place.
+    const runtime = await desktopPackageManager(profile.installAnchor, 'en');
+    return { version: target.version, source,
+      ...(row.update === 'registry' || row.update === 'git' ? { managedBy: row.update } : {}),
+      ...(runtime?.status === 'fail' ? { runtimeIssue: runtime.code } : {}) };
   };
   let canInstall = manager !== undefined;
   if (canInstall) { try { await installed(); } catch { canInstall = false; } }
@@ -107,7 +112,8 @@ export async function createUpdateHost(ctx: HostContext): Promise<UpdateHost> {
       if (!canInstall || !manager || !profile) return { status: 'failed', code: 'update-host-unavailable' };
       if (!VERSION.test(version) || !UUID.test(requestId)) return { status: 'failed', code: 'invalid-request' };
       try {
-        await installed();
+        const before = await installed();
+        if (before.managedBy || before.runtimeIssue) return { status: 'failed', code: before.runtimeIssue ?? 'update-managed' };
         const packages = join(profile.home, 'archive-delete', 'updates', 'packages');
         if (!isAbsolute(packagePath) || !samePath(dirname(packagePath), packages)
           || !new RegExp(`^${version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[a-f0-9]{64}\\.tgz$`).test(basename(packagePath)))
@@ -141,6 +147,9 @@ export async function createUpdateHost(ctx: HostContext): Promise<UpdateHost> {
             return { status: 'failed', code: 'update-package-invalid' };
           await validateUpdatePackage(bytes, version, hostVersion);
         } finally { await handle.close(); }
+        const current = await installed();
+        if (current.runtimeIssue || current.managedBy || current.version !== before.version || current.source !== before.source)
+          return { status: 'failed', code: current.runtimeIssue ?? (current.managedBy ? 'update-managed' : 'update-target-invalid') };
       } catch { return { status: 'failed', code: 'update-target-invalid' }; }
       let result: unknown;
       try { result = await manager.installBundle(packagePath, { requestId, saveExact: true, enabled: true }); }

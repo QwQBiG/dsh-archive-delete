@@ -129,6 +129,8 @@ function isUpdateOverview(value: unknown): value is UpdateOverview {
     || !oneOf(value.availability, ['unknown', 'current', 'available', 'incompatible', 'error']) || typeof value.canInstall !== 'boolean'
     || (value.checkedAt !== undefined && !count(value.checkedAt)) || (value.nextCheckAt !== undefined && !count(value.nextCheckAt))
     || (value.code !== undefined && typeof value.code !== 'string')) return false;
+  if (value.managedBy !== undefined && (!oneOf(value.managedBy, ['registry', 'git'])
+    || value.canInstall || value.availability !== 'unknown' || value.candidate !== undefined || value.installation !== undefined)) return false;
   if (value.candidate !== undefined) {
     const c = value.candidate;
     if (!object(c) || !identifier(c.id) || !version(c.version) || typeof c.requiredDshVersion !== 'string'

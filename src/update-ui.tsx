@@ -8,6 +8,13 @@ import { isNewerVersion, MANUAL_CHECK_INTERVAL_MS, stableVersionParts, type Upda
 export const updateEn = {
   updateTitle: 'Plugin updates', updateCurrent: 'Running {version}', updateInstalled: 'Installed {version}', updateCheck: 'Check for updates', updateChecking: 'Checking GitHub…',
   updateAutomatic: 'Checks daily. Confirm an update to install it.',
+  updateRegistry: 'Update in the Versions section of plugin details.',
+  updateGit: 'Check for updates in DSH’s Discover tab.',
+  updateSourceReload: 'The installation source changed. Reopen DSH to refresh update settings.',
+  updateManaged: 'Use the DSH plugin manager to update this installation.',
+  updateRuntime: 'Plugin manager needs repair', updateRuntimeCheck: 'Recheck installation',
+  updateRuntimeMissing: 'DSH cannot start pnpm. Repair Desktop with the official installer and keep your DSH data folder.',
+  updateRuntimeLink: 'The primary-runtime link is broken. Check its target or repair Desktop with the official installer.',
   updateCurrentStatus: 'This version is up to date.', updateUnknownStatus: 'The latest version has not been checked.',
   updateAvailable: '{version} is available', updateIncompatible: 'No verified update is available for this DSH version.',
   updateChecked: 'Last checked: {time}', updateReview: 'Review update', updateRelease: 'Release details', updatePreviousRelease: 'Previously found release', updateNotes: 'What changed',
@@ -39,6 +46,12 @@ export const updateEn = {
 export const updateZh: Record<keyof typeof updateEn, string> = {
   updateTitle: '插件更新', updateCurrent: '正在运行 {version}', updateInstalled: '已安装 {version}', updateCheck: '检查更新', updateChecking: '正在检查 GitHub…',
   updateAutomatic: '每天检查更新，确认后安装。',
+  updateRegistry: '在插件详情的「版本」中更新。', updateGit: '在 DSH「发现」页检查更新。',
+  updateSourceReload: '安装来源已变更，请重新打开 DSH 以切换更新方式。',
+  updateManaged: '请在 DSH 插件管理器中更新。',
+  updateRuntime: '插件管理器需要修复', updateRuntimeCheck: '重新检测',
+  updateRuntimeMissing: 'DSH 无法启动 pnpm。请用官方安装包修复桌面端，保留原有数据目录。',
+  updateRuntimeLink: 'primary-runtime 目录联接已失效。请核对目标目录，或用官方安装包修复桌面端。',
   updateCurrentStatus: '当前版本已是最新。', updateUnknownStatus: '尚未检查最新版本。',
   updateAvailable: '发现新版本 {version}', updateIncompatible: '暂无已验证兼容当前 DSH 的更新。',
   updateChecked: '上次检查：{time}', updateReview: '查看并升级', updateRelease: '发行详情', updatePreviousRelease: '上次查到的版本', updateNotes: '更新内容',
@@ -69,7 +82,14 @@ export const updateZh: Record<keyof typeof updateEn, string> = {
 };
 type Key = keyof typeof updateEn;
 type T = (key: Key | 'dateLocale', values?: Record<string, string | number>) => string;
+function runtimeFailure(code: string): boolean {
+  return ['desktop-primary-runtime-missing', 'desktop-primary-runtime-link-broken', 'desktop-pnpm-missing', 'desktop-pnpm-unreadable'].includes(code);
+}
 function reason(code: string, t: T): string {
+  if (code === 'desktop-primary-runtime-link-broken') return t('updateRuntimeLink');
+  if (runtimeFailure(code)) return t('updateRuntimeMissing');
+  if (code === 'update-source-reload') return t('updateSourceReload');
+  if (code === 'update-managed') return t('updateManaged');
   if (code === 'update-in-progress') return t('updateBusy');
   if (code === 'update-restart-required') return t('updateRestart');
   if (code === 'update-service-unavailable') return t('updateErrorService');
@@ -137,6 +157,32 @@ export function UpdateCard({ controller, Button, t, archiveBusy = false }: {
   const lastAttempt = !installing && !restart && !uncertain ? terminalAttempt : undefined;
   const code = state.error ?? (data?.availability === 'error' ? data.code : terminalAttempt ? undefined : installation?.code);
   const installError = Boolean(code && uncertain);
+  if (!data && !state.error) return null;
+  if (!installing && !uncertain && data?.managedBy && !state.error) {
+    return <section className="dad-update" aria-label={t('updateTitle')}>
+      <span className="dad-update-version">{`v${data.currentVersion}`}</span>
+      <span role="status" className={restart ? 'dad-update-attention' : 'dad-update-status'}>
+        {restart ? t('updateRestart') : t(data.managedBy === 'registry' ? 'updateRegistry' : 'updateGit')}
+      </span>
+    </section>;
+  }
+  if (code === 'update-source-reload' && !restart && !installing && !uncertain)
+    return <p className="dad-update" role="status">{t('updateSourceReload')}</p>;
+  if (code && runtimeFailure(code) && !restart && !installing && !uncertain) {
+    return <section className="dad-update" aria-label={t('updateTitle')} aria-busy={state.checking}>
+      <div className="dad-update-summary">
+        <span role="status" className="dad-update-attention">{t('updateRuntime')}</span>
+      </div>
+      <div className="dad-update-controls">
+        <Button size="sm" variant="outline" disabled={state.checking} onClick={() => { void controller.check(true); }}>
+          {t(state.checking ? 'updateCheckingCompact' : 'updateRuntimeCheck')}
+        </Button>
+      </div>
+      <details className="dad-update-info"><summary>{t('updateMore')}</summary>
+        <div className="dad-update-info-content"><p>{reason(code, t)}</p><code>{code}</code></div>
+      </details>
+    </section>;
+  }
   const showNpmRecovery = data?.availability === 'error' && data.canInstall && !state.error && !busy && !restart && !uncertain && !installing
     && (code === 'update-timeout' || code === 'update-network' || code === 'update-rate-limited');
   const status = installing ? t('updateInstalling') : restart ? t('updateRestart')

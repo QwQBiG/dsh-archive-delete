@@ -4,17 +4,15 @@
 
 ## Install in DSH Desktop
 
-Use the v0.0.11 package below with official DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS or Windows, with JSONL storage.
-
-Open **Plugins → Add plugin**, enter this URL, and enable the plugin:
+In **Plugins → Add plugin**, enter the package name. Choose **Enable now** after installation.
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+@qwqbig/dsh-archive-delete
 ```
 
-The Release package is ready to use. If DSH asks for a restart, fully quit and reopen it: use **⌘Q / Quit** on macOS or **Exit/Quit** on Windows. If DSH stays in the Windows tray, quit from its tray menu too.
+v0.0.11 supports DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS and Windows with JSONL storage. DSH **0.3.0-rc.5** needs v0.0.12 or a later compatible build. Check [published versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions). If you pin Desktop, you can select an exact plugin version such as `@qwqbig/dsh-archive-delete@0.0.11`.
 
-Install the plugin in the profile you use. Desktop normally uses `desktop`, while Web uses `web`; each profile loads its own plugins. Plugin data is stored under the host's `DSH_HOME`.
+Desktop normally uses the `desktop` profile and Web uses `web`. Each loads its own plugins. Data lives under `DSH_HOME`. If DSH asks for a restart, use **⌘Q** on macOS or **Quit** in the Windows tray, then reopen DSH.
 
 ## Manage conversations
 
@@ -47,23 +45,19 @@ Sizes use the logical length of each file. The overall total counts verified dup
 
 ## Updates
 
-The plugin checks GitHub daily while DSH is running. To check manually, select **Check** in plugin details or at the bottom of the management dialog.
+**Installed by name.** Select **Refresh** on the **Plugins** page. If plugin details include **Versions**, choose a compatible release there and confirm. Use this route on v0.0.11 too, as its GitHub updater switches the source to a local file. Starting with v0.0.12, the plugin points you to Desktop when it manages npm or Git updates. For Git, use **Discover**.
 
-Choose **Review update**, read the release notes, then **Confirm upgrade**. The plugin verifies the package and asks DSH's manager to replace it in the current profile. If the installed version differs from the running version, fully quit and reopen DSH to load it.
+**Switching from a tarball to npm.** First check that the plugin manager works and a compatible version is on npm. If Desktop reports the name is already installed, uninstall this plugin once in the same profile, then add it by name and enable it. Your trash remains available after reinstallation.
 
-If GitHub times out, is unreachable or limits requests, open **Details** to see when you can check again. After a connection error, you can check manually one minute after the last check. Automatic checks resume after at least an hour. A rate limit also applies to manual checks until the time shown.
+**Staying with tarballs.** Choose **Check → Review update** in plugin details and confirm the version. The plugin checks GitHub daily. After a connection error, manual retries open after one minute and automatic retries wait at least an hour. For rate limits, see **Details** for the retry time. A fresh confirmation rechecks release metadata and reuses a cached package if its size and checksum match.
 
-### Update through npm
-
-1. Look up a newer published version that supports your DSH Desktop version. [Versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)
-2. Enter that version number in **Details** and follow the download link to save its `.tgz` file.
-3. In the same profile, open **Plugins → Add plugin** and paste the file’s full path. You can also copy the download link’s address into **Add plugin**. After installation, check the running version in plugin details.
-
-To upgrade from v0.0.10 to v0.0.11 even when the old plugin is disabled, paste this npm URL directly into **Add plugin**.
+You can also paste a compatible `.tgz` URL from [Releases](https://github.com/QwQBiG/dsh-archive-delete/releases) into **Add plugin**. For example, v0.0.11 uses this URL.
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
 ```
+
+If GitHub times out, use the [v0.0.11 tarball on npm](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz). Both links point to a single version. Desktop offers **Versions** for registry installations it manages.
 
 ### Installation status
 
@@ -77,24 +71,22 @@ To upgrade manually, add the new version's Release URL through **Add plugin** in
 
 ## After upgrading DSH Desktop
 
-DSH `0.3.0-rc.4` disables v0.0.10, so the plugin’s update button disappears. You can replace it in place and keep your trash.
+**Plugin disabled.** Check the Desktop builds in the [release notes](https://github.com/QwQBiG/dsh-archive-delete/releases/latest). A disabled plugin cannot run its own checks. In the same profile, use **Versions** or paste a compatible tarball URL into **Add plugin**. Enable the plugin and check that its component is running.
 
-1. In the same profile, open **Plugins → Add plugin** and paste the v0.0.11 URL at the top of this page.
-2. Choose **Enable now**. If you closed the installer, turn on the switch in plugin details.
-3. If prompted, fully quit and reopen DSH. Check that plugin details show v0.0.11 and the component is running.
+**Both installation and removal fail with `MODULE_NOT_FOUND`.** If the path ends in `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`, Desktop cannot start its local pnpm. Changing registries or downloading the plugin again won’t restore that file. Run Doctor against the installed application.
 
-If you pinned Desktop to `0.2.2-rc.5` or `0.3.0-rc.1`, you can also install v0.0.11. For other builds, check the supported versions in the [release notes](https://github.com/QwQBiG/dsh-archive-delete/releases/latest).
+- `desktop-primary-runtime-link-broken` means a link or junction has an inaccessible target. Check where the old link points.
+- `desktop-primary-runtime-version-mismatch` identifies a runtime from a different Desktop build. `desktop-primary-runtime-linked` alone means the launcher is readable through a link.
+- `desktop-primary-runtime-missing`, `desktop-pnpm-missing` and `desktop-pnpm-unreadable` identify a missing runtime, missing launcher or access problem. Quit DSH, repair the existing installation with the full official installer and keep `DSH_HOME`. Reopen plugin details and choose **Recheck installation**.
 
-If install, update or removal fails with `MODULE_NOT_FOUND` for Desktop's `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`, check the application installation. A missing bundled runtime blocks the plugin manager. Repair or reinstall Desktop from a complete official installer and keep your `DSH_HOME`. Doctor can report the missing runtime or pnpm entry when pointed at the packaged Desktop runtime. [DSH runtime report](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
-
-Daily checks run while a compatible plugin is loaded. If DSH blocks the plugin at startup, the old check record can remain past its scheduled time. When the plugin loads on a supported host, it reuses a cached result only if both the host and plugin versions match.
+[DSH runtime report](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
 
 ## CLI installation and bundle registration
 
 For everyday use, install through the Desktop plugin manager. If you manage the Desktop profile through the CLI, quit DSH first:
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+dsh plugin --profile desktop add @qwqbig/dsh-archive-delete
 ```
 
 Check `<DSH_HOME>/profiles/desktop/package.json`. `dsh.profile.bundles` must contain the package name once. Add the entry if the CLI only installed the dependency, preserving the other fields:
@@ -116,24 +108,35 @@ Start DSH and open the management dialog. If a standalone CLI rejects the reserv
 To check that the plugin has loaded, open its management dialog and look for a running component in the plugin details. A successful startup also writes this log line:
 
 ```text
-[archive-delete] v0.0.11 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 If the plugin does not load, Doctor can check profile registration, package files, the host version and storage access. Use Node 24+ and substitute your actual home, profile and runtime paths:
 
 ```sh
+resources="/Applications/DeepSeek Harness.app/Contents/Resources"
+runtime="$resources/app.asar/dsh"
+if [ -d "$resources/app/dsh" ]; then runtime="$resources/app/dsh"; fi
 ELECTRON_RUN_AS_NODE=1 \
   "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --expose-internals \
   "$HOME/.dsh/profiles/desktop/node_modules/@qwqbig/dsh-archive-delete/lib/doctor.js" \
   --home "$HOME/.dsh" --profile desktop \
-  --runtime "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh"
+  --runtime "$runtime"
 ```
 
 ```powershell
-& 'C:\path\to\node.exe' `
-  "$HOME\.dsh\profiles\desktop\node_modules\@qwqbig\dsh-archive-delete\lib\doctor.js" `
-  --home "$HOME\.dsh" --profile desktop `
-  --runtime 'C:\path\to\dsh-runtime'
+$app = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness'
+$runtime = Join-Path $app 'resources\app.asar\dsh'
+if (Test-Path "$app\resources\app\dsh") { $runtime = "$app\resources\app\dsh" }
+$previous = $env:ELECTRON_RUN_AS_NODE
+try {
+  $env:ELECTRON_RUN_AS_NODE = '1'
+  & "$app\DeepSeek Harness.exe" --expose-internals `
+    "$HOME\.dsh\profiles\desktop\node_modules\@qwqbig\dsh-archive-delete\lib\doctor.js" `
+    --home "$HOME\.dsh" --profile desktop --runtime $runtime
+} finally {
+  $env:ELECTRON_RUN_AS_NODE = $previous
+}
 ```
 
 `--runtime` is optional when Doctor can resolve it through the profile. For a Desktop installation check, point it to the application's `resources/app/dsh` or `resources/app.asar/dsh`. For ASAR, run the Desktop executable with `ELECTRON_RUN_AS_NODE=1` in the shell environment, as in the macOS example above. If the manager is blocked and the installed Doctor predates this check, run `package/lib/doctor.js` from the unpacked current release with the same arguments. Use `--json` for structured output and `--lang en` or `--lang zh` to choose the language. Doctor reads configuration and access permissions. The startup log and management dialog show whether the current instance has loaded the plugin.
@@ -167,7 +170,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 | --- | --- |
 | Installed package, no management button | Check the current profile, bundle entry and startup log |
 | `skipping profile bundle … cannot resolve` | Reinstall the dependency, or remove its stale bundle entry after uninstall |
-| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` with JSONL storage; the dialog reports the detected version |
+| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` with JSONL storage; the dialog reports the detected version |
 | `MODULE_NOT_FOUND` for Desktop's bundled `pnpm.mjs` | Check the Desktop installation with Doctor and repair the missing runtime. See [After upgrading DSH Desktop](#after-upgrading-dsh-desktop) |
 | `ERR_PNPM_IGNORED_BUILDS` | Check which package requests a script; this Release package is precompiled |
 | `duplicated mapping key` | Repair duplicate/malformed `allowBuilds` keys in the profile's `pnpm-workspace.yaml`; quote keys containing `:` |

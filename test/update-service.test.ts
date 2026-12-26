@@ -392,3 +392,79 @@ test('closing aborts installation preflight but never starts or replays a native
   await entered.promise; await f.service.close(); await rejected;
   assert.equal(signal?.aborted, true); assert.equal(f.calls.installs.length, 0); assert.equal(f.calls.begins, 0);
 });
+
+test('native sources ignore old GitHub state and never check, download or expose dependency specs', async t => {
+  const f = await fixture(t);
+  await f.service.info();
+  await f.service.close();
+  const source = 'private-source';
+  let target: Awaited<ReturnType<UpdateHost['installed']>> = { version: f.host.loadedVersion, source, managedBy: 'registry' };
+  f.host.installed = async () => target;
+  const native = f.create(); await native.initialize(); native.start();
+  for (const managedBy of ['registry', 'git'] as const) {
+    target = { ...target, managedBy };
+    const info = await native.info(true);
+    assert.deepEqual(info, { managedBy, canInstall: false, currentVersion: f.host.loadedVersion, installedVersion: target.version,
+      hostVersion: f.host.hostVersion, availability: 'unknown' });
+    await assert.rejects(native.install(f.candidate.id, randomUUID()), { code: 'update-managed' });
+  }
+  target = { source, version: target.version };
+  assert.equal((await native.info()).code, 'update-source-reload');
+  target = { ...target, managedBy: 'registry', version: '0.1.1' };
+  assert.equal((await native.info()).installedVersion, '0.1.1');
+  await native.info();
+  assert.deepEqual(f.calls.releases, [true]);
+  assert.equal(f.calls.checks, 1); assert.equal(f.calls.downloads, 0); assert.equal(f.calls.installs.length, 0);
+});
+
+test('a source change after review blocks downloads and switches the next automatic check to Desktop', async t => {
+  const f = await fixture(t); await f.service.info();
+  f.host.installed = async () => ({ version: f.host.loadedVersion, source: '1.0.0', managedBy: 'registry' });
+  await assert.rejects(f.service.install(f.candidate.id, randomUUID()), { code: 'update-managed' });
+  f.state.now += DAY;
+  assert.equal((await f.service.info()).managedBy, 'registry');
+  assert.equal(f.calls.checks, 1); assert.equal(f.calls.downloads, 0); assert.equal(f.calls.begins, 0);
+});
+
+test('pnpm failure blocks the package download, keeps the receipt visible and can be rechecked after repair', async t => {
+  const f = await fixture(t); await f.service.info();
+  const id = randomUUID();
+  f.state.install = async () => ({ status: 'failed', code: 'update-install-failed' });
+  await f.service.install(f.candidate.id, id);
+  const read = f.host.installed;
+  f.host.installed = async () => ({ ...await read(), runtimeIssue: 'desktop-pnpm-missing' });
+  await assert.rejects(f.service.install(f.candidate.id, randomUUID()), { code: 'desktop-pnpm-missing' });
+  const blocked = await f.service.info(true);
+  assert.equal(blocked.code, 'desktop-pnpm-missing'); assert.equal(blocked.canInstall, false);
+  assert.equal(blocked.candidate, undefined);
+  assert.equal((await f.service.install(f.candidate.id, id)).installation?.requestId, id);
+  f.host.installed = read;
+  assert.equal((await f.service.info(true)).canInstall, true);
+  assert.equal(f.calls.downloads, 1); assert.equal(f.calls.installs.length, 1);
+});
+
+test('a fresh confirmation revalidates the release but reuses a matching cached package', async t => {
+  const f = await fixture(t); await f.service.info();
+  f.state.install = async () => ({ status: 'failed' });
+  await f.service.install(f.candidate.id, randomUUID());
+  await f.service.install(f.candidate.id, randomUUID());
+  assert.equal(f.calls.revalidates, 2); assert.equal(f.calls.downloads, 1); assert.equal(f.calls.installs.length, 2);
+  await writeFile(f.packagePath, Buffer.alloc(f.bytes.length, 65));
+  await assert.rejects(f.service.install(f.candidate.id, randomUUID()), { code: 'update-integrity' });
+  assert.equal(f.calls.downloads, 1); assert.equal(f.calls.installs.length, 2);
+});
+
+test('a newer running version retires superseded in-flight records on the first startup', async t => {
+  for (const status of ['installing', 'unknown', 'restart-required']) {
+    const f = await fixture(t); await f.service.close();
+    const requestId = randomUUID();
+    const prefix = join(f.root, 'updates', createHash('sha256').update(f.host.profileId).digest('hex'));
+    await writeFile(`${prefix}.installation.json`, JSON.stringify({ requestId, candidateId: f.candidate.id,
+      version: '0.0.9', startedAt: f.state.now, status }));
+    const restarted = f.create(); await restarted.initialize();
+    assert.equal((await restarted.info()).installation, undefined);
+    assert.equal((await restarted.install(f.candidate.id, requestId)).installation?.status, 'interrupted');
+    await assert.rejects(readFile(`${prefix}.installation.json`), { code: 'ENOENT' });
+    assert.equal(f.calls.installs.length, 0);
+  }
+});

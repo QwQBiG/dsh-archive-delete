@@ -333,3 +333,50 @@ test('a failed check disables an already open review confirmation while keeping 
   const confirmation = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].find(button => button[2] === translate('updateConfirm'));
   assert.ok(confirmation?.[1]?.includes('disabled')); assert.ok(html.includes(translate('updateErrorService')));
 });
+
+test('native update sources offer one localized direction and preserve the restart notice', async t => {
+  for (const managedBy of ['registry', 'git'] as const) {
+    const data: UpdateOverview = { managedBy, hostVersion: '0.3.0-rc.4', currentVersion: '0.1.0', installedVersion: '0.1.0', canInstall: false, availability: 'unknown' };
+    const f = fixture({ updates: async () => data });
+    t.after(() => { f.updates.dispose(); f.archive.dispose(); });
+    await f.updates.check(); f.updates.review();
+    assert.equal(f.updates.getSnapshot().reviewId, null);
+    for (const language of ['en', 'zh'] as const) {
+      const translate = translator(language);
+      const html = renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translate} />);
+      assert.ok(html.includes(translate(managedBy === 'registry' ? 'updateRegistry' : 'updateGit')));
+      assert.doesNotMatch(html, /<button|GitHub|\.tgz/);
+    }
+    data.installedVersion = '0.1.1'; await f.updates.check();
+    const translate = translator('zh');
+    assert.ok(renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translate} />).includes(translate('updateRestart')));
+    assert.equal(f.archive.getSnapshot().maintenance, true);
+  }
+});
+
+test('runtime diagnostics distinguish broken junctions from a missing launcher and allow archive work', async t => {
+  for (const code of ['desktop-primary-runtime-link-broken', 'desktop-pnpm-missing', 'desktop-primary-runtime-missing', 'desktop-pnpm-unreadable']) {
+    const f = fixture({ updates: async () => ({ hostVersion: available.hostVersion, currentVersion: '0.1.0', installedVersion: '0.1.0',
+      availability: 'error', canInstall: false, code }) });
+    t.after(() => { f.updates.dispose(); f.archive.dispose(); });
+    await f.updates.check();
+    for (const language of ['en', 'zh'] as const) {
+      const translate = translator(language);
+      const html = renderToStaticMarkup(<UpdateCard controller={f.updates} Button={Button} t={translate} />);
+      assert.ok(html.includes(translate('updateRuntimeCheck')) && html.includes(code));
+      assert.ok(html.includes(translate(code.endsWith('link-broken') ? 'updateRuntimeLink' : 'updateRuntimeMissing')));
+      assert.doesNotMatch(html, /GitHub|\.tgz/);
+    }
+    assert.equal(f.archive.getSnapshot().maintenance, false);
+  }
+});
+
+test('the update API rejects invalid or conflicting native management signals', async () => {
+  const native = { currentVersion: '0.1.0', installedVersion: '0.1.0', hostVersion: '0.3.0-rc.4',
+    managedBy: 'registry', availability: 'unknown', canInstall: false };
+  const api = (value: unknown) => createArchiveApi(async () => Response.json({ ok: true, value }), 'http://localhost/');
+  assert.deepEqual(await api(native).updates!(), native);
+  for (const patch of [{ managedBy: 'file' }, { canInstall: true }, { availability: 'current' }, { candidate }]) {
+    await assert.rejects(api({ ...native, ...patch }).updates!(), ClientTransportError);
+  }
+});

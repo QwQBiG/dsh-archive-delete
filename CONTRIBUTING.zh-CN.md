@@ -2,11 +2,11 @@
 
 简体中文 · [English](CONTRIBUTING.md)
 
-插件用于管理归档会话、回收站、存储查看和 GitHub 更新。模块划分见[架构](docs/architecture.zh-CN.md)，移动、恢复和删除的处理过程见[操作流程](docs/operations.zh-CN.md)。
+插件用于管理归档会话、回收站、存储查看和插件更新。模块划分见[架构](docs/architecture.zh-CN.md)，移动、恢复和删除的处理过程见[操作流程](docs/operations.zh-CN.md)。
 
 ## 环境与检查
 
-测试 DSH `0.3.0-rc.1` 和 `0.3.0-rc.4` 时，使用 Node `^24.22.3 || >=26.13.1` 和 `package.json` 中指定的 pnpm 版本。macOS 的 DSH Desktop 自带 Node，路径为 `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node`；将其目录加入 `PATH` 即可使用。
+测试 DSH `0.3.0-rc.1`、`0.3.0-rc.4` 和 `0.3.0-rc.5` 时，使用 Node `^24.22.3 || >=26.13.1` 和 `package.json` 中指定的 pnpm 版本。macOS 的 DSH Desktop 自带 Node，路径为 `/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/node/bin/node`；将其目录加入 `PATH` 即可使用。
 
 ```sh
 node --version
@@ -22,7 +22,7 @@ node scripts/verify-package-lifecycle.mjs artifacts
 
 ## 原生运行时
 
-原生测试覆盖官方 DSH `0.2.1-rc.3`、`0.2.1-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.5`、`0.3.0-rc.1` 和 `0.3.0-rc.4`。macOS 默认使用已安装的 Desktop 运行时。如需指定其他运行时，填写包含 `package.json` 和 `node_modules` 的目录：
+原生测试覆盖官方 DSH `0.2.1-rc.3`、`0.2.1-rc.5`、`0.2.2-rc.3`、`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.4` 和 `0.3.0-rc.5`。macOS 默认使用已安装的 Desktop 运行时。如需指定其他运行时，填写包含 `package.json` 和 `node_modules` 的目录：
 
 ```sh
 DSH_TEST_VERSION=0.2.1-rc.5 DSH_RUNTIME_ROOT=/absolute/path/to/isolated-runtime pnpm test:integration
@@ -36,7 +36,7 @@ pnpm test:integration
 
 `node scripts/prepare-native-runtime.mjs` 在本地使用既有运行时，在 CI 中可将指定版本的官方运行时安装到临时目录。集成测试覆盖 Cordis、JSONL、工作区登记、投影和原生写锁。
 
-包生命周期脚本会将安装包加入临时 profile，检查 bundle 登记和 API 响应，再替换安装 URL。它也会卸载、重装插件，检查回收站是否保留。URL 测试使用本地 HTTP 服务。
+包生命周期脚本会将安装包加入临时 profile，检查 bundle 登记和 API 响应，再替换安装 URL。它也会卸载、重装插件，检查回收站是否保留。本地 HTTP 服务还模拟 npm 仓库，验证 DSH 原生升级后仍按包名查找版本，且插件不会重复请求 GitHub。
 
 ## 宿主探测
 

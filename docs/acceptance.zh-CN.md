@@ -2,6 +2,12 @@
 
 简体中文 · [English](acceptance.md)
 
+## 0.0.12
+
+在本机 macOS DSH `0.3.0-rc.4` 的隔离 profile 中，先从本地 npm 仓库按包名安装旧版，再用原生管理器更新。升级后 DSH 能继续查版本，插件没有请求 GitHub。升级和卸载后，对比回收站中的会话日志，内容逐字节一致。
+
+Windows 与 macOS 各宿主版本的结果见 [CI 矩阵](https://github.com/QwQBiG/dsh-archive-delete/actions/workflows/ci.yml)。测试使用临时目录模拟运行时缺失、旧版本和失效联接。
+
 ## 0.0.6
 
 macOS 上分别用官方 DSH `0.2.2-rc.3` 和 `0.2.1-rc.5` 跑完原生测试，两组各通过 22 项、各跳过 1 项 Windows 专用测试。原生宿主探测也通过。新版宿主的安装包测试从已有的不兼容插件开始，在同一 profile 原位替换，并检查回收站保留和接口加载。

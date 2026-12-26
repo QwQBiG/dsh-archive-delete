@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { ArchiveError } from './contracts.js';
 import { assertPrivateDirectory, readBoundedJson, syncDirectory } from './filesystem.js';
 import { isNewerVersion, MANUAL_CHECK_INTERVAL_MS, STABLE_PLUGIN_VERSION, type UpdateCandidate, type UpdateInstallation, type UpdateOverview } from './update-contracts.js';
-import type { UpdateHost } from './update-host-types.js';
+import type { InstalledUpdateTarget, UpdateHost } from './update-host-types.js';
 import type { ReleaseCheck, UpdateSource } from './update-source-types.js';
 import { UpdateRateLimitError } from './update-source-types.js';
 
@@ -104,24 +104,37 @@ class UpdateStore {
     }
     await syncDirectory(this.area());
   }
-  async package(version: string, digest: string, bytes: Uint8Array): Promise<string> {
-    if (!STABLE_PLUGIN_VERSION.test(version) || !/^[a-f\d]{64}$/.test(digest) || bytes.length > 16 * 1024 * 1024
-      || createHash('sha256').update(bytes).digest('hex') !== digest) throw new ArchiveError('update-integrity', 'The release package failed its checksum.');
+  async package(version: string, digest: string, size: number, download: () => Promise<Uint8Array>): Promise<string> {
+    if (!STABLE_PLUGIN_VERSION.test(version) || !/^[a-f\d]{64}$/.test(digest) || !Number.isSafeInteger(size) || size < 1 || size > 16 * 1024 * 1024) throw new ArchiveError('update-integrity', 'The release package failed its checksum.');
     await assertPrivateDirectory(this.root); await assertPrivateDirectory(this.area()); await assertPrivateDirectory(this.packages());
     const target = join(this.packages(), `${version}-${digest}.tgz`);
     const verifyExisting = async (): Promise<void> => {
       const before = await lstat(target, { bigint: true });
-      if (!before.isFile() || before.isSymbolicLink() || before.size !== BigInt(bytes.length)) throw new ArchiveError('update-state-unsafe', 'A cached update package is unsafe.');
+      if (!before.isFile() || before.isSymbolicLink() || before.size !== BigInt(size)) throw new ArchiveError('update-state-unsafe', 'A cached update package is unsafe.');
       const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       try {
-        const held = await handle.stat({ bigint: true }); const data = await handle.readFile(); const after = await lstat(target, { bigint: true });
-        if (held.dev !== before.dev || held.ino !== before.ino || held.size !== before.size || held.mtimeNs !== before.mtimeNs
+        const held = await handle.stat({ bigint: true });
+        if (!held.isFile() || held.dev !== before.dev || held.ino !== before.ino || held.size !== before.size || held.mtimeNs !== before.mtimeNs)
+          throw new ArchiveError('update-integrity', 'The cached release package changed.');
+        const data = Buffer.alloc(size);
+        let offset = 0;
+        while (offset < size) {
+          const { bytesRead } = await handle.read(data, offset, size - offset, offset);
+          if (!bytesRead) break;
+          offset += bytesRead;
+        }
+        const after = await lstat(target, { bigint: true });
+        if (offset !== size || after.size !== before.size || after.mtimeNs !== before.mtimeNs || after.ctimeNs !== before.ctimeNs
           || after.dev !== before.dev || after.ino !== before.ino || after.isSymbolicLink()
           || createHash('sha256').update(data).digest('hex') !== digest) throw new ArchiveError('update-integrity', 'The cached release package changed.');
       } finally { await handle.close(); }
     };
     try { await verifyExisting(); return target; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    const bytes = await download();
+    if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== digest)
+      throw new ArchiveError('update-integrity', 'The release package failed its checksum.');
+    await assertPrivateDirectory(this.root); await assertPrivateDirectory(this.area()); await assertPrivateDirectory(this.packages());
     // Exclusive publication never overwrites a previous confirmed archive.
     const temporary = join(this.packages(), `.update-${randomUUID()}.tmp`);
     try {
@@ -149,13 +162,25 @@ export class UpdateService {
   private interval: ReturnType<typeof setInterval> | undefined;
   private closed = false;
   private installedVersion: string;
+  private managedBy: InstalledUpdateTarget['managedBy'];
+  private runtimeIssue: string | undefined;
   constructor(private readonly options: Options) {
     this.store = new UpdateStore(options.root, options.host.profileId); this.now = options.now ?? Date.now;
     this.installedVersion = options.host.loadedVersion;
   }
   async initialize(): Promise<void> {
+    const target = await this.options.host.installed();
+    this.installedVersion = target.version;
+    this.managedBy = target.managedBy;
+    this.runtimeIssue = target.runtimeIssue;
+    if (this.managedBy) {
+      // A previous tarball's cache and receipts do not describe a native update.
+      if (this.installedVersion !== this.options.host.loadedVersion) {
+        const release = await this.options.beginUpdate(); release(true);
+      }
+      return;
+    }
     await this.store.initialize();
-    this.installedVersion = (await this.options.host.installed()).version;
     const cached = await this.store.read('check.json');
     if (record(cached) && cached.schema === 1 && cached.currentVersion === this.options.host.loadedVersion && cached.hostVersion === this.options.host.hostVersion
       && typeof cached.checkedAt === 'number' && Number.isSafeInteger(cached.checkedAt) && cached.checkedAt >= 0 && cached.checkedAt <= this.now()
@@ -171,11 +196,12 @@ export class UpdateService {
         throw new ArchiveError('update-state-unsafe', 'The saved update request binding changed.');
       const installation = receipt ?? latest;
       const loaded = this.options.host.loadedVersion;
-      if (['interrupted', 'failed', 'installed'].includes(installation.status)
-        && this.installedVersion === loaded && isNewerVersion(loaded, installation.version)) {
+      if (this.installedVersion === loaded && isNewerVersion(loaded, installation.version)) {
         // Preserve the result for request replay, even if only the legacy
         // latest record exists. Publish that receipt before removing the pointer.
-        if (!receipt) await this.store.writeRequest(installation);
+        if (['installing', 'restart-required', 'unknown'].includes(installation.status))
+          await this.store.writeRequest({ ...installation, status: 'interrupted' });
+        else if (!receipt) await this.store.writeRequest(installation);
         await this.store.clearLatestInstallation();
       } else {
         this.installation = installation;
@@ -195,7 +221,7 @@ export class UpdateService {
     }
   }
   start(): void {
-    if (this.closed || !this.options.host.canInstall || this.interval) return;
+    if (this.closed || this.managedBy || !this.options.host.canInstall || this.interval) return;
     void this.info().catch(() => {});
     this.interval = setInterval(() => { void this.info().catch(() => {}); }, RETRY);
     this.interval.unref();
@@ -205,12 +231,17 @@ export class UpdateService {
     await this.store.write('installation.json', value);
   }
   private overview(installation = this.installation): UpdateOverview {
-    return { currentVersion: this.options.host.loadedVersion, installedVersion: this.installedVersion, hostVersion: this.options.host.hostVersion,
+    const versions = { currentVersion: this.options.host.loadedVersion, installedVersion: this.installedVersion, hostVersion: this.options.host.hostVersion };
+    const receipt = installation ? { installation: { requestId: installation.requestId, version: installation.version, status: installation.status,
+      ...(installation.code ? { code: installation.code } : {}) } } : {};
+    if (this.runtimeIssue && !['installing', 'unknown', 'restart-required'].includes(installation?.status ?? ''))
+      return { ...versions, ...receipt, availability: 'error', canInstall: false, code: this.runtimeIssue };
+    if (this.managedBy) return { ...versions, availability: 'unknown', canInstall: false, managedBy: this.managedBy };
+    return { ...versions,
       availability: this.cache?.check.availability ?? 'unknown', canInstall: this.options.host.canInstall && !this.closed,
       ...(this.cache ? { checkedAt: this.cache.checkedAt, nextCheckAt: this.cache.nextCheckAt,
         ...(this.cache.check.candidate ? { candidate: this.cache.check.candidate } : {}), ...(this.cache.check.code ? { code: this.cache.check.code } : {}) } : {}),
-      ...(installation ? { installation: { requestId: installation.requestId, version: installation.version, status: installation.status,
-        ...(installation.code ? { code: installation.code } : {}) } } : {}) };
+      ...receipt };
   }
   async info(force = false): Promise<UpdateOverview> {
     if (this.closed) throw new ArchiveError('update-stopping', 'The plugin is stopping.');
@@ -222,9 +253,26 @@ export class UpdateService {
     // must not shorten a server-provided retry deadline.
     const due = !this.cache || now >= this.cache.nextCheckAt || (now < this.cache.checkedAt && !rateLimited);
     const manual = force && !rateLimited && (!this.cache || now - this.cache.checkedAt >= MANUAL_CHECK_INTERVAL_MS);
-    if (!this.checkPromise && (due || manual)) {
+    if (!this.checkPromise && (due || force || this.runtimeIssue || this.managedBy)) {
       const abort = new AbortController(); this.checkAbort = abort;
       const checking = (async () => {
+        const target = await this.options.host.installed();
+        if (this.closed || this.installPromise || this.installedVersion !== this.options.host.loadedVersion) return;
+        if (target.version !== this.installedVersion) {
+          this.installedVersion = target.version;
+          const release = await this.options.beginUpdate(); release(true);
+          return;
+        }
+        // The running instance may outlive a source change. A switch away from
+        // Desktop requires reopening the tarball journal on a fresh startup.
+        if (this.managedBy && !target.managedBy) {
+          this.runtimeIssue = 'update-source-reload';
+          return;
+        }
+        this.runtimeIssue = target.runtimeIssue;
+        if (target.managedBy && !['installing', 'unknown', 'restart-required'].includes(this.installation?.status ?? ''))
+          this.managedBy = target.managedBy;
+        if (target.managedBy || this.runtimeIssue || (!due && !manual)) return;
         const checkedAt = this.now();
         try {
           const check = await this.options.source.check(abort.signal);
@@ -250,6 +298,7 @@ export class UpdateService {
   }
   async install(candidateId: string, requestId: string): Promise<UpdateOverview> {
     if (!UUID.test(requestId) || !bounded(candidateId, 512)) throw new ArchiveError('invalid-request', 'A valid update confirmation is required.');
+    if (this.managedBy) throw new ArchiveError('update-managed', 'Use Desktop to update this installation.');
     if (this.activeRequest?.requestId === requestId) {
       if (this.activeRequest.candidateId !== candidateId) throw new ArchiveError('update-request-conflict', 'This request belongs to a different update.');
       return this.installPromise!;
@@ -289,6 +338,7 @@ export class UpdateService {
       }
       return this.overview(previous);
     }
+    if (this.managedBy) throw new ArchiveError('update-managed', 'Use Desktop to update this installation.');
     if (this.cache?.check.availability !== 'available' || this.cache.check.candidate?.id !== candidateId)
       throw new ArchiveError('update-changed', 'Check updates again and review the current release.');
     const reviewed = this.cache.check.candidate;
@@ -328,16 +378,28 @@ export class UpdateService {
       if (abort.signal.aborted) throw new ArchiveError('update-timeout', 'Update verification exceeded its time budget.');
     };
     try {
+      const before = await this.options.host.installed();
+      checkStopped();
+      if (before.managedBy) throw new ArchiveError('update-managed', 'Use Desktop to update this installation.');
+      if (before.runtimeIssue) throw new ArchiveError(before.runtimeIssue, 'Repair the Desktop plugin manager before upgrading.');
+      if (before.version !== this.options.host.loadedVersion) throw new ArchiveError('update-restart-required', 'Restart DSH before continuing.');
       const checked = await this.options.source.check(abort.signal);
       checkStopped();
       if (checked.availability !== 'available' || checked.pinned?.candidate.id !== candidateId || checked.candidate?.version !== reviewed.version)
         throw new ArchiveError('update-changed', 'The release changed. Review a fresh update before installing.');
       await this.options.source.revalidate(checked.pinned, abort.signal);
       checkStopped();
-      const bytes = await this.options.source.download(checked.pinned, abort.signal);
+      const pin = checked.pinned;
+      const packagePath = await this.store.package(reviewed.version, pin.sha256, pin.candidate.assetBytes, async () => {
+        checkStopped();
+        const bytes = await this.options.source.download(pin, abort.signal);
+        checkStopped();
+        return bytes;
+      });
       checkStopped();
-      const packagePath = await this.store.package(reviewed.version, checked.pinned.sha256, bytes);
       const installed = await this.options.host.installed();
+      if (installed.managedBy || installed.source !== before.source) throw new ArchiveError('update-changed', 'The installation source changed.');
+      if (installed.runtimeIssue) throw new ArchiveError(installed.runtimeIssue, 'Repair the Desktop plugin manager before upgrading.');
       if (installed.version !== this.options.host.loadedVersion) throw new ArchiveError('update-restart-required', 'A different version is already installed. Restart DSH before continuing.');
       if (this.closed) throw new ArchiveError('update-stopping', 'The plugin stopped before installation.');
       release = await this.options.beginUpdate();

@@ -23,17 +23,17 @@
 
 ## 安装
 
-在 DSH 桌面端打开 **插件 → 添加插件**，粘贴下方地址。安装完成后，点击 **立即启用**。
+打开 **插件 → 添加插件**，输入 npm 包名。安装完成后点 **立即启用**。
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+@qwqbig/dsh-archive-delete
 ```
 
-**升级 DSH 后插件显示不兼容？** 在原来的环境里按上面的步骤覆盖安装即可。启用后如提示重启，请完全退出 DSH 再打开。
+**下次更新**　在插件页点 **刷新**，打开插件详情，在 **版本** 中选择 **更新到**。如果你用的是 `.tgz` 安装包，可以继续使用插件内的 **检查更新**，或[切换到 npm](docs/installation.zh-CN.md#更新)。
 
-如果插件仍在运行，在插件详情点 **检查更新 → 查看并升级**，核对版本后确认。GitHub 连接超时时，也可以把 [npm 安装包链接](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz) 粘贴到 **添加插件**。
+**兼容性**　macOS 和 Windows，JSONL 存储。v0.0.11 支持 DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1 和 0.3.0-rc.4。DSH 0.3.0-rc.5 需要 v0.0.12 或更高的兼容版本。安装前请核对[已发布版本](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)。
 
-**适用版本**　macOS、Windows · JSONL · DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.4。[安装与排错](docs/installation.zh-CN.md)
+[升级后插件被停用，或找不到 pnpm.mjs](docs/installation.zh-CN.md#升级-dsh-桌面端后)
 
 ## 管理归档与存储
 

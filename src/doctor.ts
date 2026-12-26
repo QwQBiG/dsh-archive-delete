@@ -53,14 +53,16 @@ async function hostCodeManifest(path: string): Promise<Manifest> {
 function version(value: unknown): value is string { return typeof value === 'string' && value.length > 0 && value.length <= 128; }
 
 /** The Desktop plugin manager uses the outer resources directory in both packaging layouts. */
-async function desktopPackageManager(hostManifest: string, language: DoctorLanguage): Promise<DoctorCheck | undefined> {
+export async function desktopPackageManager(hostManifest: string, language: DoctorLanguage): Promise<DoctorCheck | undefined> {
   const dshRoot = resolve(hostManifest, '../../../..');
   const appRoot = dirname(dshRoot);
   const resources = dirname(appRoot);
   if (basename(dshRoot).toLowerCase() !== 'dsh' || !/^app(?:\.asar)?$/i.test(basename(appRoot))
     || basename(resources).toLowerCase() !== 'resources') return;
+  let desktop: Manifest;
   try {
-    if ((await hostCodeManifest(join(appRoot, 'package.json'))).name !== '@deepseek-ai/dsh-desktop') return;
+    desktop = await hostCodeManifest(join(appRoot, 'package.json'));
+    if (desktop.name !== '@deepseek-ai/dsh-desktop') return;
   } catch { return; }
 
   const primaryRuntime = join(resources, 'runtime', 'primary-runtime');
@@ -69,9 +71,16 @@ async function desktopPackageManager(hostManifest: string, language: DoctorLangu
     ({ id: 'plugin-manager-runtime', status, code, path, message: language === 'zh' ? zh : en });
   const repair = 'Use the official DSH Desktop installer to repair the application while keeping your DSH home and profiles.';
   const repairZh = '请使用官方 DSH 桌面端安装包修复应用，并保留 DSH home 和各个 profile。';
+  // A stale Windows junction can either dangle or still expose an older runtime.
+  let linked = false;
   try {
-    if (!(await stat(primaryRuntime)).isDirectory()) throw new Error('invalid runtime directory');
+    const entry = await lstat(primaryRuntime);
+    linked = entry.isSymbolicLink();
+    if (!(linked ? await stat(primaryRuntime) : entry).isDirectory()) throw new Error('invalid runtime directory');
   } catch (error) {
+    if (linked) return result('fail', 'desktop-primary-runtime-link-broken', primaryRuntime,
+      `The primary-runtime link or junction has no accessible target directory. Check its target. ${repair}`,
+      `primary-runtime 的链接或目录联接目标不可用。请先核对目标目录。${repairZh}`);
     if (code(error) === 'ENOENT') return result('fail', 'desktop-primary-runtime-missing', primaryRuntime,
       `The selected Desktop installation is missing its bundled runtime. Installing, updating, and uninstalling plugins require it. ${repair}`,
       `所选桌面端安装缺少随附运行时，插件的安装、更新和卸载都依赖它。${repairZh}`);
@@ -87,6 +96,23 @@ async function desktopPackageManager(hostManifest: string, language: DoctorLangu
     return result('fail', 'desktop-pnpm-unreadable', launcher,
       `The Desktop plugin manager cannot read its bundled pnpm entry point. ${repair}`, `桌面端插件管理器无法读取随附的 pnpm 入口。${repairZh}`);
   }
+  const metadata = join(primaryRuntime, 'runtime.json');
+  try {
+    const { desktopVersion } = await manifest(metadata);
+    if (desktopVersion !== undefined && (!version(desktopVersion) || !/^[0-9A-Za-z.+-]+$/.test(desktopVersion)))
+      throw new Error('invalid runtime version');
+    if (desktopVersion && version(desktop.version) && desktopVersion !== desktop.version)
+      return result('warn', 'desktop-primary-runtime-version-mismatch', metadata,
+        `The ${linked ? 'linked ' : ''}runtime is for DSH ${desktopVersion}. This Desktop installation is ${desktop.version}. ${repair}`,
+        `${linked ? '联接的' : '当前'}运行时适用于 DSH ${desktopVersion}，桌面端版本为 ${desktop.version}。${repairZh}`);
+  } catch (error) {
+    if (code(error) !== 'ENOENT') return result('warn', 'desktop-primary-runtime-manifest-unreadable', metadata,
+      'The pnpm launcher is readable. Check runtime.json to verify the Desktop runtime version.',
+      'pnpm 入口可读取，请检查 runtime.json，核对运行时版本。');
+  }
+  if (linked) return result('warn', 'desktop-primary-runtime-linked', primaryRuntime,
+    'The pnpm launcher is readable through a link or junction. Check its target after Desktop updates.',
+    'pnpm 入口通过链接或目录联接读取。升级桌面端后请核对目标目录。');
   return result('pass', 'desktop-pnpm-present', launcher, 'The Desktop plugin manager has a readable bundled pnpm entry point. This is a file check.',
     '桌面端插件管理器随附的 pnpm 入口可读取。本项仅检查文件。');
 }
