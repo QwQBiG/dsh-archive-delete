@@ -756,6 +756,7 @@ async function updateManagerFixture(t: TestContext) {
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'synthetic-updater-profile', private: true, dependencies: {}, dsh: { profile: { bundles: [] } } }));
   await writeFile(join(dir, 'cordis.patch.yml'), '[]\n');
   const candidates = [process.env.DSH_PNPM_CLI, process.env.npm_execpath,
+    '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs',
     '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.cjs'];
   let cli: string | undefined;
   for (const path of candidates) if (path && /\.[cm]?js$/i.test(path)) {

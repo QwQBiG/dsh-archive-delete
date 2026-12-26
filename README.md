@@ -23,17 +23,17 @@
 
 ## Install
 
-In DSH Desktop, open **Plugins → Add plugin** and paste the URL below. Once installed, choose **Enable now**.
+Open **Plugins → Add plugin**, enter the npm package name and choose **Enable now** after installation.
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+@qwqbig/dsh-archive-delete
 ```
 
-**Plugin disabled after a Desktop upgrade?** Follow the steps above in the same profile to replace it in place. If prompted, quit DSH completely and reopen it.
+**Next update**　Select **Refresh** in Plugins. Open the plugin details, then choose **Update to** in **Versions**. If you installed a `.tgz`, use the plugin’s **Check** button or [switch to npm](docs/installation.md#updates).
 
-If the plugin is running, choose **Check → Review update** and confirm the version. If GitHub times out, paste the [npm package URL](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz) into **Add plugin**.
+**Compatibility**　macOS and Windows with JSONL storage. v0.0.11 supports DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1 and 0.3.0-rc.4. DSH 0.3.0-rc.5 needs v0.0.12 or a later compatible build. Check the [published releases](https://github.com/QwQBiG/dsh-archive-delete/releases/latest) before installing.
 
-**Compatibility**　macOS and Windows · JSONL · DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1 and 0.3.0-rc.4. [Installation and troubleshooting](docs/installation.md)
+[Plugin disabled after a Desktop update or missing pnpm.mjs](docs/installation.md#after-upgrading-dsh-desktop)
 
 ## Manage archives and storage
 

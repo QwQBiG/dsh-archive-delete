@@ -1,4 +1,8 @@
+import type { NativeUpdateSource } from './update-contracts.js';
+
 export interface InstalledUpdateTarget {
+  managedBy?: NativeUpdateSource;
+  runtimeIssue?: string;
   version: string;
   /** The currently declared profile dependency, never sent to the browser. */
   source: string;

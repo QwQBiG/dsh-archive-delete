@@ -4,17 +4,15 @@
 
 ## 在 DSH 桌面端安装
 
-下方 v0.0.11 安装包适用于 macOS 和 Windows 上的官方 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4**，会话存储需使用 JSONL。
-
-打开 **插件 → 添加插件**，输入以下 URL 并启用：
+在 **插件 → 添加插件** 输入包名，安装后点 **立即启用**。
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+@qwqbig/dsh-archive-delete
 ```
 
-Release 安装包可直接使用。提示重启时，请完全退出 DSH 再重新打开：macOS 使用 **⌘Q／退出**，Windows 使用 **退出**。如果 DSH 仍驻留在 Windows 托盘，也要从托盘菜单退出。
+v0.0.11 适用于 macOS 和 Windows 上的 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4**，使用 JSONL 存储。DSH **0.3.0-rc.5** 需要 v0.0.12 或更高的兼容版本。可在 [npm 版本页](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)核对发布情况。锁定桌面端版本时，可以指定插件版本，例如 `@qwqbig/dsh-archive-delete@0.0.11`。
 
-请安装到你实际使用的 profile。Desktop 通常使用 `desktop`，Web 通常使用 `web`，各自加载所安装的插件。插件数据存放在宿主的 `DSH_HOME` 下。
+桌面端通常使用 `desktop`，Web 使用 `web`，各自加载所在 profile 的插件。数据存放在 `DSH_HOME` 下。若提示重启，macOS 按 **⌘Q**，Windows 从系统托盘选择 **退出**，然后重新打开 DSH。
 
 ## 管理会话
 
@@ -47,23 +45,19 @@ DSH 扫描覆盖宿主配置的存储位置，并排除已登记的项目目录�
 
 ## 更新
 
-DSH 运行期间，插件每天检查一次 GitHub。要手动检查，可在插件详情或管理弹窗底部点击 **检查更新**。
+**按包名安装。** 在 **插件** 页点 **刷新**。如果详情页有 **版本** 区块，在这里选择兼容版本并确认更新。使用 v0.0.11 时也优先选这个入口，插件自带的 GitHub 升级会把来源改成本地文件。从 v0.0.12 起，DSH 接管 npm 或 Git 更新时，插件只显示对应的更新位置。Git 安装在 **发现** 页更新。
 
-选择 **查看并升级**，阅读更新说明后点击 **确认升级**。插件会校验安装包，再交给当前 profile 的 DSH 管理器替换。已安装版本与正在运行的版本不同时，完全退出并重新打开 DSH，即可加载。
+**从压缩包切到 npm。** 先确认插件管理器能工作，且 npm 上有兼容的版本。若提示同名插件已安装，在当前 profile 卸载一次本插件，再按包名添加并启用。重装后可继续使用原有回收站。
 
-如果连接 GitHub 超时、连接失败或请求受限，展开 **详情** 可查看下次能手动检查的时间。普通网络错误从上次检查起等一分钟就能手动重试，自动重试则至少等一小时。遇到限流，手动检查也要等到界面显示的时间。
+**继续用压缩包。** 打开插件详情，选择 **检查更新 → 查看并升级**，核对版本后确认。插件会每天检查 GitHub。连接失败后可在一分钟后手动重试，自动重试至少间隔一小时。遇到限流时，按 **详情** 中的时间重试。再次确认同一版本时，插件会重新核对发行信息，复用大小和校验值都匹配的缓存包。
 
-### 通过 npm 更新
-
-1. 在 npm 版本列表中选一个已发布的新版，核对它支持的 DSH 桌面端版本。[查看 npm 版本列表](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)
-2. 回到插件的 **详情**，输入该版本号，点击下载链接保存 `.tgz` 文件。
-3. 在同一 profile 打开 **插件 → 添加插件**，粘贴所下载文件的完整路径。也可以复制下载链接地址，直接粘贴到 **添加插件**。安装后，在插件详情核对正在运行的版本。
-
-即使旧版插件已被停用，也可以把下面的 npm 地址粘贴到 **添加插件**，从 v0.0.10 升级到 v0.0.11。
+也可以从[发行页](https://github.com/QwQBiG/dsh-archive-delete/releases)复制兼容版本的 `.tgz` 链接，粘贴到 **添加插件**。例如 v0.0.11 的地址是
 
 ```text
-https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
 ```
+
+GitHub 连接超时时可用 [npm 的 v0.0.11 压缩包](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz)。两种压缩包链接都固定到单个版本，DSH 的 **版本** 入口只对按包名安装且由宿主管理的插件显示。
 
 ### 查看安装状态
 
@@ -77,24 +71,22 @@ https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.1
 
 ## 升级 DSH 桌面端后
 
-DSH `0.3.0-rc.4` 会停用 v0.0.10，插件里的更新按钮也会随之消失。可以直接覆盖安装，保留原来的回收站。
+**插件被停用。** 核对[发行说明](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)里的宿主版本。DSH 停用插件后，插件内的更新检查也会停止。在原 profile 通过 **版本** 更新，或在 **添加插件** 粘贴兼容的压缩包链接。安装完成后启用插件，查看组件是否正在运行。
 
-1. 在原来的 profile 中打开 **插件 → 添加插件**，粘贴本页顶部的 v0.0.11 安装包地址。
-2. 安装完成后，点击 **立即启用**。如果已关闭安装窗口，打开插件详情页的启用开关。
-3. 按提示完全退出并重新打开 DSH，确认详情页显示 v0.0.11 且组件正在运行。
+**安装和卸载都报 `MODULE_NOT_FOUND`。** 如果路径以 `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs` 结尾，DSH 连本地的 pnpm 都无法启动。换源或重复下载插件无法补回这个文件。用下方的 Doctor 检查原安装目录。
 
-锁定在 `0.2.2-rc.5` 或 `0.3.0-rc.1` 的用户也可以安装 v0.0.11。其他桌面端版本请先核对[发行说明](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)中的兼容列表。
+- `desktop-primary-runtime-link-broken` 表示目录联接目标不可用。先核对旧联接指向的目录。
+- `desktop-primary-runtime-version-mismatch` 表示运行时属于其他桌面版本。`desktop-primary-runtime-linked` 仅说明正在使用联接，入口可读。
+- `desktop-primary-runtime-missing`、`desktop-pnpm-missing` 或 `desktop-pnpm-unreadable` 表示运行时缺失、入口缺失或无法读取。退出 DSH，用官方完整安装包修复原安装，保留 `DSH_HOME`。然后重新打开插件页，选择 **重新检测**。
 
-如果安装、升级或卸载时提示找不到桌面端的 `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.mjs`，并报 `MODULE_NOT_FOUND`，请检查 DSH 桌面端的安装目录。缺少内置运行时会阻止插件管理器工作。请用完整的官方安装包修复或重装桌面端，并保留原来的 `DSH_HOME`。将 Doctor 指向桌面端的打包运行时后，可以检查是整套运行时缺失，还是 pnpm 入口缺失。 [DSH 运行时问题](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
-
-插件在兼容的宿主上加载后才会每日检查更新。如果 DSH 在启动时拦下插件，旧记录到了预定时间也可能不再刷新。插件重新加载后，只有宿主和插件版本都匹配才会复用旧结果。
+[DSH 运行时问题](https://github.com/deepseek-ai/deepseek-harness/discussions/13492)
 
 ## CLI 安装与 bundle 登记
 
 日常使用建议通过桌面端插件管理器安装。通过 CLI 管理 Desktop profile 时，请先退出 DSH：
 
 ```sh
-dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+dsh plugin --profile desktop add @qwqbig/dsh-archive-delete
 ```
 
 检查 `<DSH_HOME>/profiles/desktop/package.json`，`dsh.profile.bundles` 中应包含一次包名。CLI 仅安装依赖时，补上该条目并保留其他字段：
@@ -116,24 +108,35 @@ dsh plugin --profile desktop add https://github.com/QwQBiG/dsh-archive-delete/re
 安装后，打开管理弹窗，并在插件详情中确认组件处于运行状态。成功启动时，日志还会出现：
 
 ```text
-[archive-delete] v0.0.11 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 插件无法加载时，可以用 Doctor 检查 profile 登记、包文件、宿主版本和存储访问。使用 Node 24+，并将路径替换为实际的 home、profile 和 runtime：
 
 ```sh
+resources="/Applications/DeepSeek Harness.app/Contents/Resources"
+runtime="$resources/app.asar/dsh"
+if [ -d "$resources/app/dsh" ]; then runtime="$resources/app/dsh"; fi
 ELECTRON_RUN_AS_NODE=1 \
   "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness" --expose-internals \
   "$HOME/.dsh/profiles/desktop/node_modules/@qwqbig/dsh-archive-delete/lib/doctor.js" \
   --home "$HOME/.dsh" --profile desktop \
-  --runtime "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh"
+  --runtime "$runtime"
 ```
 
 ```powershell
-& 'C:\path\to\node.exe' `
-  "$HOME\.dsh\profiles\desktop\node_modules\@qwqbig\dsh-archive-delete\lib\doctor.js" `
-  --home "$HOME\.dsh" --profile desktop `
-  --runtime 'C:\path\to\dsh-runtime'
+$app = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness'
+$runtime = Join-Path $app 'resources\app.asar\dsh'
+if (Test-Path "$app\resources\app\dsh") { $runtime = "$app\resources\app\dsh" }
+$previous = $env:ELECTRON_RUN_AS_NODE
+try {
+  $env:ELECTRON_RUN_AS_NODE = '1'
+  & "$app\DeepSeek Harness.exe" --expose-internals `
+    "$HOME\.dsh\profiles\desktop\node_modules\@qwqbig\dsh-archive-delete\lib\doctor.js" `
+    --home "$HOME\.dsh" --profile desktop --runtime $runtime
+} finally {
+  $env:ELECTRON_RUN_AS_NODE = $previous
+}
 ```
 
 Doctor 能通过 profile 找到运行时时，可省略 `--runtime`。检查桌面端安装时，请指向应用目录里的 `resources/app/dsh` 或 `resources/app.asar/dsh`。如果运行时在 ASAR 内，请在环境中设置 `ELECTRON_RUN_AS_NODE=1`，再用桌面端程序执行 Doctor，方式参照上面的 macOS 示例。如果管理器无法安装新版，可以解压最新发行包，用相同参数运行其中的 `package/lib/doctor.js`。使用 `--json` 输出结构化结果，`--lang en` 或 `--lang zh` 选择语言。Doctor 读取配置和访问权限。要确认当前实例是否已加载插件，请查看启动日志和管理弹窗。
@@ -167,7 +170,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 | --- | --- |
 | 已安装包但没有管理按钮 | 检查当前 profile、bundle 条目和启动日志 |
 | `skipping profile bundle … cannot resolve` | 重装依赖，或在卸载后移除残留 bundle 条目 |
-| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` 和 JSONL 存储；弹窗显示检测到的版本 |
+| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` 和 JSONL 存储；弹窗显示检测到的版本 |
 | 桌面端内置 `pnpm.mjs` 报 `MODULE_NOT_FOUND` | 用 Doctor 检查桌面端安装并修复缺失的运行时，见 [升级 DSH 桌面端后](#升级-dsh-桌面端后) |
 | `ERR_PNPM_IGNORED_BUILDS` | 核对请求脚本的具体包；本 Release 包已预编译 |
 | `duplicated mapping key` | 修复 profile 的 `pnpm-workspace.yaml` 中重复／无效的 `allowBuilds` 键，含 `:` 的键加引号 |

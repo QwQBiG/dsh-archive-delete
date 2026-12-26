@@ -2,7 +2,7 @@
 
 [简体中文](architecture.zh-CN.md) · English
 
-The plugin supports DSH Desktop `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.5`, `0.3.0-rc.1` and `0.3.0-rc.4` on macOS and Windows with JSONL persistence. It uses the host's React instance, native controls, session storage, workspace registry and activity/lease services.
+The plugin supports DSH Desktop `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.3`, `0.2.2-rc.5`, `0.3.0-rc.1`, `0.3.0-rc.4` and `0.3.0-rc.5` on macOS and Windows with JSONL persistence. It uses the host's React instance, native controls, session storage, workspace registry and activity/lease services.
 
 ## Modules
 
@@ -107,7 +107,13 @@ The storage view starts with compact category summaries. Users can expand them f
 
 Wire paths use `/` separators; native POSIX filenames retain literal colons and backslashes when displayed and classified. These paths are display data, while archive actions accept IDs.
 
+## Update source
+
+Desktop marks a bundle’s native update route in the `update` field from `listBundles()`. For `registry` and `git`, Desktop manages upgrades and the client only needs the source type and versions. Other installations use GitHub. The updater rechecks the source and pnpm launcher before downloading and before handing the package to Desktop. Doctor uses the same Desktop runtime check.
+
 ## GitHub updates
+
+A retry confirms the release again and checks the cached file’s size and SHA-256. A missing file triggers a download. An invalid file stops the update. Package structure and host compatibility are checked again before installation.
 
 The updater reads newer stable releases from `QwQBiG/dsh-archive-delete`, examining at most 20 releases and five newer candidates. Candidates must declare the exact DSH version and platform. Release discovery is cached for 24 hours. Manual checks are at least one minute apart; failed checks wait at least one hour and respect longer GitHub backoff periods.
 

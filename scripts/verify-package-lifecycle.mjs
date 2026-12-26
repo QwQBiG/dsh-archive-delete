@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { access, lstat, mkdir, mkdtemp, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -42,10 +43,12 @@ const jsonl = await host('@deepseek-ai/dsh-session-persistence-jsonl');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-package-lifecycle-')));
 const home = join(root, 'home'); const profile = join(home, 'profiles', 'web'); await mkdir(profile, { recursive: true });
 initProfile(profile, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']);
-const pnpmFile = process.env.DSH_PNPM_CLI ?? '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.cjs';
-let packageManager;
-try { await access(pnpmFile); packageManager = { command: process.execPath, args: [pnpmFile] }; }
-catch (error) { if (error.code !== 'ENOENT') throw error; packageManager = { command: 'pnpm', args: [] }; }
+const desktopPnpm = '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm';
+let packageManager = { command: 'pnpm', args: [] };
+for (const file of process.env.DSH_PNPM_CLI ? [process.env.DSH_PNPM_CLI] : [desktopPnpm + '.mjs', desktopPnpm + '.cjs']) {
+  try { await access(file); packageManager = { command: process.execPath, args: [file] }; break; }
+  catch (error) { if (error.code !== 'ENOENT' || process.env.DSH_PNPM_CLI) throw error; }
+}
 const context = { profile: 'web', dir: profile, home, overlays: [], overlayPaths: [], installAnchor: join(runtime, 'node_modules/@deepseek-ai/dsh/package.json'), cwd: process.cwd() };
 const { version: hostVersion } = JSON.parse(await readFile(context.installAnchor, 'utf8'));
 const options = { ...packageManager, execution: 'cli', outputBytes: 16384, lockWaitMs: 5000, lookupTimeoutMs: 5000, idleTimeoutMs: 15000,
@@ -121,7 +124,7 @@ assert.deepEqual(manualRegistered, { ...manualInstalled, dsh: { ...manualInstall
 } } });
 
 const added = await run('manager offline install with automatic bundle registration', base);
-const mode = 'offline-package-and-loopback-url-upgrade';
+let mode = 'offline-package-and-loopback-url-upgrade';
 assert.equal(added.exitCode, 0, `Package installation failed; evidence retained at ${root}`);
 const dependency = join(profile, 'node_modules/@qwqbig/dsh-archive-delete');
 const manifest = JSON.parse(await readFile(join(dependency, 'package.json'), 'utf8'));
@@ -134,9 +137,11 @@ if (process.platform === 'win32') createRequire(nativeRequire.resolve('@deepseek
 else nativeRequire.resolve('@deepseek-ai/node-addon-system/flock');
 await access(join(dependency, 'lib/index.js')); assert.match(await readFile(join(dependency, 'lib/client.js'), 'utf8'), /window\.__ModuleLoader__\.load/);
 // Import the packed host with normal Node resolution: no test hook supplies its peers.
-async function verifyLoaded(dependency, seedTrash = false) {
+async function verifyLoaded(dependency, { seedTrash = false, registryContext } = {}) {
   const plugin = await import(pathToFileURL(join(dependency, 'lib/index.js')).href); assert.equal(typeof plugin.apply, 'function');
-  const ctx = new Context(); ctx.provide('profileContext', { installAnchor: context.installAnchor }); ctx.provide('dshHomePath', () => home);
+  const ctx = registryContext ?? new Context();
+  if (!registryContext) ctx.provide('profileContext', { installAnchor: context.installAnchor });
+  ctx.provide('dshHomePath', () => home);
   const backend = new JsonStorageBackend(join(home, 'storages')); ctx.provide('storage', { backend: { get: () => backend } });
   const domains = new DomainFacility(ctx, { backend: 'json' }); ctx.provide('storageDomain', domains); const sessions = new SessionStore(ctx);
   if (SessionData) new SessionData(ctx);
@@ -157,6 +162,12 @@ async function verifyLoaded(dependency, seedTrash = false) {
   let overview;
   try {
     overview = await request({ action: 'list' }); assert.equal(overview.support.supported, true, JSON.stringify(overview));
+    if (registryContext) {
+      const updates = await request({ action: 'updates', force: true });
+      assert.equal(updates.managedBy, 'registry', JSON.stringify(updates));
+      assert.equal(updates.canInstall, false);
+      assert.equal(updates.installedVersion, source.version);
+    }
     if (seedTrash) {
       const project = join(home, 'synthetic-upgrade-project'); await mkdir(project);
       const workspace = await registry.create(project, 'Synthetic upgrade project');
@@ -179,7 +190,7 @@ async function verifyLoaded(dependency, seedTrash = false) {
 await verifyLoaded(join(cliProfile, 'node_modules/@qwqbig/dsh-archive-delete'));
 await verifyLoaded(join(manualProfile, 'node_modules/@qwqbig/dsh-archive-delete'));
 await record('explicit bundle registration and authenticated API load', { exitCode: 0 });
-const beforeUpgrade = await verifyLoaded(dependency, true);
+const beforeUpgrade = await verifyLoaded(dependency, { seedTrash: true });
 
 const doctorFile = join(dependency, 'lib', 'doctor.js');
 const doctorArgs = ['--home', home, '--profile', 'web', '--runtime', runtime, '--json'];
@@ -197,7 +208,6 @@ await record('packed Doctor CLI validates the isolated profile without claiming 
 // A local HTTP fixture exercises the same immutable-URL replacement semantics
 // as versioned Release assets without depending on a public network or git.
 const oldVersion = '0.0.0-installation-fixture';
-const oldSource = join(root, 'synthetic-old-package'); await mkdir(join(oldSource, 'lib'), { recursive: true });
 // For hosts with an engine gate, model the last package before this build
 // joined the support list. The first two hosts predate that gate.
 const hosts = source.engines.dsh.split(' || ');
@@ -205,25 +215,32 @@ const hostIndex = hosts.indexOf(hostVersion);
 assert.notEqual(hostIndex, -1, 'The test host must be in the package compatibility list.');
 const oldDshVersions = hostIndex >= 2 ? hosts.slice(0, hostIndex).join(' || ') : undefined;
 const oldEngines = oldDshVersions ? { ...source.engines, dsh: oldDshVersions } : source.engines;
-await writeFile(join(oldSource, 'package.json'), JSON.stringify({ name: source.name, version: oldVersion, type: 'module', license: source.license,
-  main: './lib/index.js', files: ['lib', 'cordis.patch.yml'], engines: oldEngines,
-  dsh: { manifestVersion: 1, bundle: { patch: './cordis.patch.yml' } } }, null, 2));
-await writeFile(join(oldSource, 'lib/index.js'), 'export function apply() {}\n');
-await writeFile(join(oldSource, 'cordis.patch.yml'), await readFile(new URL('../cordis.patch.yml', import.meta.url)));
-const packedOld = await execa(packageManager.command, [...packageManager.args, 'pack', '--pack-destination', oldSource], {
-  cwd: oldSource, env: { ...process.env, ...options.env }, timeout: 120000, reject: false,
-});
-assert.equal(packedOld.exitCode, 0, packedOld.stdout + packedOld.stderr);
-const oldTarball = (await readdir(oldSource)).find(name => name.endsWith('.tgz')); assert.ok(oldTarball);
+async function packFixture(version, engines) {
+  const dir = join(root, 'synthetic-' + version); await mkdir(join(dir, 'lib'), { recursive: true });
+  const metadata = { name: source.name, version, type: 'module', license: source.license,
+    main: './lib/index.js', files: ['lib', 'cordis.patch.yml'], engines,
+    dsh: { manifestVersion: 1, bundle: { patch: './cordis.patch.yml' } } };
+  await writeFile(join(dir, 'package.json'), JSON.stringify(metadata, null, 2));
+  await writeFile(join(dir, 'lib/index.js'), 'export function apply() {}\n');
+  await writeFile(join(dir, 'cordis.patch.yml'), await readFile(new URL('../cordis.patch.yml', import.meta.url)));
+  const packed = await execa(packageManager.command, [...packageManager.args, 'pack', '--pack-destination', dir], {
+    cwd: dir, env: { ...process.env, ...options.env }, timeout: 120000, reject: false,
+  });
+  assert.equal(packed.exitCode, 0, packed.stdout + packed.stderr);
+  const tarball = (await readdir(dir)).find(name => name.endsWith('.tgz')); assert.ok(tarball);
+  return { metadata, bytes: await readFile(join(dir, tarball)) };
+}
+const currentBytes = await readFile(packageFile);
 const routes = new Map([
-  [`/v${oldVersion}/package.tgz`, await readFile(join(oldSource, oldTarball))],
-  [`/v${source.version}/${defaultFile}`, await readFile(packageFile)],
+  [`/v${oldVersion}/package.tgz`, (await packFixture(oldVersion, oldEngines)).bytes],
+  [`/v${source.version}/${defaultFile}`, currentBytes],
 ]);
 const hits = [];
 const server = createServer((request, response) => {
-  const data = routes.get(request.url);
+  const path = request.url.replace(/%2f/ig, '/');
+  const data = routes.get(path);
   if (!data) { response.writeHead(404); response.end(); return; }
-  hits.push(request.url); response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': data.length });
+  hits.push(path); response.writeHead(200, { 'content-type': path.endsWith('.tgz') ? 'application/octet-stream' : 'application/json', 'content-length': data.length });
   response.end(request.method === 'HEAD' ? undefined : data);
 });
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -242,6 +259,84 @@ const networkOptions = { ...options, env: { ...options.env, npm_config_offline: 
 const upgradeEntry = beforeUpgrade.trash[0]; assert.ok(upgradeEntry);
 const retainedLog = join(home, 'archive-delete', 'trash', upgradeEntry.id, '0', 'session.v4.jsonl');
 const retainedBytes = await readFile(retainedLog);
+// Exercise the same registry lookup and exact-version replacement as the native
+// Versions panel. Restrict both the manager and its pnpm process to loopback.
+async function verifyRegistryUpgrade() {
+  const { PluginManager } = await host('@deepseek-ai/dsh-plugin-manager');
+  const required = ['0.3.0-rc.4', '0.3.0-rc.5'].includes(hostVersion);
+  if (!['inspect', 'listVersions', 'updateBundle'].every(key => typeof PluginManager.prototype[key] === 'function')) {
+    assert.ok(!required, `Expected native registry updates on DSH ${hostVersion}`);
+    return;
+  }
+  const previous = await packFixture('0.0.0', source.engines);
+  // Fixed publication dates keep pnpm's minimum release age deterministic.
+  const packument = { name: source.name, 'dist-tags': { latest: source.version }, versions: {}, time: {} };
+  for (const { metadata, bytes } of [previous, { metadata: manifest, bytes: currentBytes }]) {
+    const path = `/${metadata.name}/-/${metadata.name.split('/').at(-1)}-${metadata.version}.tgz`;
+    routes.set(path, bytes);
+    const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
+    packument.versions[metadata.version] = { ...metadata, dist: { tarball: origin + path, integrity } };
+    packument.time[metadata.version] = '2020-01-01T00:00:00.000Z';
+  }
+  routes.set('/' + source.name, Buffer.from(JSON.stringify(packument)));
+
+  const name = 'registry-upgrade'; const dir = join(home, 'profiles', name); await mkdir(dir);
+  initProfile(dir, originalCliManifest.dsh.profile.bundles);
+  const registry = origin + '/';
+  const ctx = new Context();
+  ctx.provide('profileContext', { ...context, dir, name, profile: name, startedBundles: [], patchPath: join(dir, 'cordis.patch.yml'),
+    packageManager: { ...packageManager, env: { ...networkOptions.env, npm_config_registry: registry,
+      npm_config_userconfig: join(root, 'isolated.npmrc'), pnpm_config_store_dir: join(root, 'registry-store'),
+      pnpm_config_cache_dir: join(root, 'registry-cache') } } });
+  const { default: Loader } = await host('@deepseek-ai/cordis-plugin-loader');
+  try {
+    await ctx.plugin(Loader);
+    const manager = new PluginManager(ctx, PluginManager.Config({ registry, fallbackRegistries: [], idleTimeoutMs: 30_000 }));
+    const spec = `${source.name}@${previous.metadata.version}`;
+    const inspected = await manager.inspect(spec, { registry });
+    assert.equal(inspected.status, 'accepted', JSON.stringify(inspected));
+    assert.equal(inspected.bundle, true);
+    const first = await manager.installBundle(spec, { registry, saveExact: true, enabled: true });
+    assert.equal(first.application, 'restart-required', JSON.stringify(first));
+    const bundle = async () => (await manager.listBundles({ names: [source.name] })).find(row => row.name === source.name);
+    const installed = await bundle();
+    assert.equal(installed.version, previous.metadata.version);
+    // Some older managers can query versions without advertising native updates.
+    if (!required && installed.update === undefined) return;
+    assert.equal(installed.update, 'registry');
+    const listing = await manager.listVersions(source.name);
+    assert.equal(listing.status, 'listed', JSON.stringify(listing));
+    assert.equal(listing.registry, registry);
+    assert.equal(listing.installed, previous.metadata.version);
+    assert.deepEqual(listing.versions.map(item => item.version), [source.version]);
+    assert.equal(listing.versions[0].bundle, true);
+    assert.equal(listing.versions[0].incompatible, undefined);
+    const update = await manager.updateBundle(source.name, source.version, { registry, requestId: randomUUID() });
+    assert.equal(update.result.application, 'restart-required', JSON.stringify(update));
+    assert.equal(update.result.version, source.version);
+    assert.equal((await bundle()).update, 'registry');
+    const refreshed = await manager.listVersions(source.name);
+    assert.equal(refreshed.installed, source.version);
+    assert.deepEqual(refreshed.versions, []);
+    const saved = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+    assert.equal(saved.dependencies[source.name], source.version);
+    assert.deepEqual(saved.dsh.profile.bundles, [...originalCliManifest.dsh.profile.bundles, source.name]);
+    for (const path of routes.keys()) assert.ok(hits.includes(path), `Missing loopback request for ${path}`);
+    const fetch = mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected external update check'); });
+    try {
+      const reopened = await verifyLoaded(join(dir, 'node_modules', source.name), { registryContext: ctx });
+      assert.equal(reopened.trash[0].id, upgradeEntry.id);
+      assert.deepEqual(await readFile(retainedLog), retainedBytes);
+      assert.equal(fetch.mock.callCount(), 0, 'Native registry updates should not query GitHub');
+    } finally { fetch.mock.restore(); }
+    const removed = await manager.removeBundle(source.name);
+    assert.equal(removed.application, 'restart-required', JSON.stringify(removed));
+    assert.equal(await bundle(), undefined);
+    assert.deepEqual(await readFile(retainedLog), retainedBytes);
+    mode += '-and-native-registry-upgrade';
+    await record('native registry upgrade preserves the source and uninstall retains trash', { exitCode: 0 });
+  } finally { await ctx.fiber.dispose(); }
+}
 try {
   const [oldPath, newPath] = [...routes.keys()];
   for (const [label, spec, expectedVersion] of [
@@ -279,6 +374,7 @@ try {
   const reopened = await verifyLoaded(join(upgradeProfile, 'node_modules', source.name));
   assert.equal(reopened.trash[0].id, upgradeEntry.id); assert.deepEqual(await readFile(retainedLog), retainedBytes);
   await record('fixed-URL upgrade retains trash and loads the current authenticated API', { exitCode: 0 });
+  await verifyRegistryUpgrade();
 } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 
 const saved = JSON.parse(await readFile(join(profile, 'package.json'), 'utf8')); assert.ok(saved.dsh.profile.bundles.includes(manifest.name));

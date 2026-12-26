@@ -154,3 +154,20 @@ test('disk bytes must still match the digest and packed version when the host is
     assert.equal((await adapter.install(path, f.version, randomUUID())).status, 'failed'); assert.equal(called, false);
   }
 });
+
+test('native registry and Git sources stay under Desktop control even after a late source change', async t => {
+  for (const managedBy of ['registry', 'git'] as const) {
+    const f = await fixture(t, '0.3.0-rc.4');
+    const adapter = await createUpdateHost(f.ctx);
+    let calls = 0;
+    f.manager.installBundle = async () => { calls++; throw new Error('must not replace native source'); };
+    Object.assign(f.row, { update: managedBy });
+    assert.equal((await adapter.installed()).managedBy, managedBy);
+    assert.deepEqual(await adapter.install(f.packagePath, f.version, randomUUID()), { status: 'failed', code: 'update-managed' });
+    delete f.manager.rows[0].update;
+    let reads = 0;
+    f.manager.listBundles = async () => ++reads === 1 ? [f.row] : [{ ...f.row, update: managedBy }];
+    assert.equal((await adapter.install(f.packagePath, f.version, randomUUID())).code, 'update-managed');
+    assert.equal(calls, 0);
+  }
+});

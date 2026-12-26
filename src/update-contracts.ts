@@ -35,7 +35,10 @@ export interface UpdateInstallation {
   status: 'installing' | 'installed' | 'restart-required' | 'failed' | 'interrupted' | 'unknown';
   code?: string;
 }
+export type NativeUpdateSource = 'registry' | 'git';
 export interface UpdateOverview {
+  /** Desktop already owns the update path for this installation. */
+  managedBy?: NativeUpdateSource;
   currentVersion: string;
   installedVersion: string;
   hostVersion: string;

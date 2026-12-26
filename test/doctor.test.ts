@@ -163,11 +163,67 @@ test('doctor checks the bundled pnpm entry point in both Desktop layouts without
     assert.equal(await readFile(launcher, 'utf8'), bytes);
     assert.equal(await readFile(f.retained, 'utf8'), 'Must remain byte-identical.');
 
+    const metadata = join(primary, 'runtime.json');
+    for (const invalid of ['{', JSON.stringify({ desktopVersion: 'spoof\n[PASS]' })]) {
+      await writeFile(metadata, invalid);
+      const malformed = await runDoctor(options);
+      assert.equal(check(malformed, 'plugin-manager-runtime').code, 'desktop-primary-runtime-manifest-unreadable');
+      assert.equal(malformed.status, 'warn');
+      assert.doesNotMatch(formatDoctorReport(malformed), /spoof/);
+    }
+    await writeFile(metadata, JSON.stringify({ desktopVersion: SUPPORTED_DSH_VERSION }));
     await writeFile(join(host, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.2.1-rc.2' }));
     const incompatible = await runDoctor(options);
     assert.equal(check(incompatible, 'host-version').code, 'host-version-mismatch');
     assert.equal(check(incompatible, 'plugin-manager-runtime').status, 'pass');
   }
+});
+
+test('doctor distinguishes a broken primary-runtime junction from an absent or stale Desktop payload', async t => {
+  const f = await fixture(t);
+  const resources = join(f.home, 'DeepSeek Harness', 'resources');
+  const desktop = join(resources, 'app.asar');
+  const runtimeRoot = join(desktop, 'dsh');
+  const host = join(runtimeRoot, 'node_modules', '@deepseek-ai', 'dsh');
+  await mkdir(host, { recursive: true });
+  const version = '0.3.0-rc.4';
+  await writeFile(join(host, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version }));
+  await writeFile(join(desktop, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-desktop', version }));
+  const primary = join(resources, 'runtime', 'primary-runtime');
+  const cache = join(f.home, 'dsh-runtimes', 'dsh-primary-runtime');
+  const launcher = join(cache, 'dependencies', 'pnpm', 'bin', 'pnpm.mjs');
+  const metadata = join(cache, 'runtime.json');
+  const inspect = async (language: 'en' | 'zh' = 'en') =>
+    check(await runDoctor({ ...f.options, runtimeRoot, language }), 'plugin-manager-runtime');
+
+  await mkdir(dirname(primary), { recursive: true });
+  await mkdir(cache, { recursive: true });
+  await symlink(cache, primary, process.platform === 'win32' ? 'junction' : 'dir');
+  await rm(cache, { recursive: true });
+  const broken = await inspect('zh');
+  assert.equal(broken.status, 'fail');
+  assert.equal(broken.code, 'desktop-primary-runtime-link-broken');
+  assert.equal(broken.path, primary);
+  assert.match(broken.message, /联接/);
+  assert.deepEqual(await readdir(dirname(cache)), []);
+
+  await mkdir(dirname(launcher), { recursive: true });
+  await writeFile(metadata, JSON.stringify({ desktopVersion: '0.2.1-rc.5' }));
+  assert.equal((await inspect()).code, 'desktop-pnpm-missing');
+  const bytes = 'throw new Error("Do not run a linked pnpm entry");';
+  await writeFile(launcher, bytes);
+  const stale = await inspect();
+  assert.equal(stale.code, 'desktop-primary-runtime-version-mismatch');
+  assert.equal(stale.status, 'warn');
+  assert.match(stale.message, /linked.*0\.2\.1-rc\.5.*0\.3\.0-rc\.4/);
+  assert.equal(await readFile(metadata, 'utf8'), JSON.stringify({ desktopVersion: '0.2.1-rc.5' }));
+
+  await writeFile(metadata, JSON.stringify({ desktopVersion: version }));
+  const linked = await inspect('zh');
+  assert.equal(linked.status, 'warn');
+  assert.equal(linked.code, 'desktop-primary-runtime-linked');
+  assert.match(linked.message, /联接/);
+  assert.equal(await readFile(launcher, 'utf8'), bytes);
 });
 
 test('doctor treats absent storage as incomplete initialization and creates no directories', async t => {

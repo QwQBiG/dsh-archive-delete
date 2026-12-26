@@ -2,6 +2,12 @@
 
 [简体中文](acceptance.zh-CN.md) · English
 
+## 0.0.12
+
+On macOS with DSH `0.3.0-rc.4`, an isolated profile installed an older version by name from a loopback registry and upgraded through the native manager. Desktop could still check the registry after the upgrade. The plugin made no GitHub request. The conversation log in trash was byte-identical after upgrade and uninstall.
+
+See the [CI matrix](https://github.com/QwQBiG/dsh-archive-delete/actions/workflows/ci.yml) for each Windows and macOS host. Temporary directories simulate missing runtimes, older builds and broken links.
+
 ## 0.0.6
 
 The native macOS suites pass 22 cases each on official DSH `0.2.2-rc.3` and `0.2.1-rc.5`, with one Windows-only case skipped per run. The stock host probes also pass. On the newer runtime, the package lifecycle check starts from an existing incompatible bundle, replaces it in the same profile, and verifies the retained trash and loaded API.
