@@ -27,7 +27,7 @@ async function fixture(ids = ['parent']) {
   });
   const registry = { get archivedSessionIds() { return archived ? [ids[0]!] : []; }, requireState: () => ({ workspaceIds: [] }), requireTable: () => ({}),
     enqueueOperation: async (job: () => Promise<unknown>) => job(), setState: async () => {}, indexHeader: async () => {},
-    headers: new Map(), sessionPaths: new Map(), missingSessionPaths: new Set(), invalidSessionPaths: new Map() };
+    entities: new Map(), headers: new Map(), sessionPaths: new Map(), missingSessionPaths: new Set(), invalidSessionPaths: new Map() };
   const ctx: HostContext = {
     fiber, registry: { values: () => [{ fibers: new Set([fiber]) }].values() },
     sessions: { get: (id: string) => sessions.get(id), flush: async (session: { header: JsonObject }) => { flushed.push(String(session.header.id)); await onFlush?.(); return true; } },

@@ -10,7 +10,11 @@ const API = `https://api.github.com/repos/${REPOSITORY}/releases`;
 const WEB = `https://github.com/${REPOSITORY}/releases`;
 const MAX = { releasesBytes: 1024 * 1024, metadataBytes: 32 * 1024, assetBytes: 16 * 1024 * 1024, expandedBytes: 64 * 1024 * 1024, tarEntries: 4096 };
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const PEERS = new Set(['@deepseek-ai/cordis', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-home-paths', '@deepseek-ai/node-addon-system', 'react']);
+const HOST_PEERS = new Set(['@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-home-paths']);
+const PEERS = new Set([...HOST_PEERS, '@deepseek-ai/cordis', '@deepseek-ai/node-addon-system', 'react']);
+const MAX_HOSTS = 16;
+const MAX_VERSION_LENGTH = 100;
+const MAX_ENGINE_LENGTH = MAX_HOSTS * MAX_VERSION_LENGTH + (MAX_HOSTS - 1) * ' || '.length;
 type Limits = typeof MAX;
 export interface GithubUpdateSourceOptions {
   currentVersion: string; hostVersion: string; platform: string; fetch?: typeof globalThis.fetch;
@@ -26,16 +30,16 @@ const object = (value: unknown): value is Record<string, unknown> => value !== n
 const keys = (value: Record<string, unknown>, names: string[]) => Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
 const integer = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 function exactVersion(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 100 && SEMVER.test(value)
+  return typeof value === 'string' && value.length <= MAX_VERSION_LENGTH && SEMVER.test(value)
     && value.split(/[-+]/, 1)[0]!.split('.').every(part => Number.isSafeInteger(Number(part)));
 }
 
 /** Accept a bounded union of exact versions understood by the host's SemVer gate. */
 export function supportedPackageDshVersions(manifest: unknown): string[] {
   if (!object(manifest) || !object(manifest.engines) || typeof manifest.engines.dsh !== 'string'
-    || manifest.engines.dsh.length > 824) throw packageInvalid();
+    || manifest.engines.dsh.length > MAX_ENGINE_LENGTH) throw packageInvalid();
   const versions = manifest.engines.dsh.split(' || ');
-  if (versions.length < 1 || versions.length > 8 || !versions.every(exactVersion)
+  if (versions.length < 1 || versions.length > MAX_HOSTS || !versions.every(exactVersion)
     || new Set(versions).size !== versions.length) throw packageInvalid();
   return versions;
 }
@@ -61,7 +65,7 @@ function release(value: unknown): Release | undefined {
 function metadata(value: unknown, version: string, assetName: string): ReleaseUpdateMetadata {
   if (!object(value) || !keys(value, ['schema', 'packageName', 'version', 'requiredDshVersion', 'platforms', 'asset'])
     || value.schema !== 1 || value.packageName !== PACKAGE_NAME || value.version !== version
-    || typeof value.requiredDshVersion !== 'string' || value.requiredDshVersion.length > 100 || !SEMVER.test(value.requiredDshVersion)
+    || !exactVersion(value.requiredDshVersion)
     || !Array.isArray(value.platforms) || value.platforms.length < 1 || value.platforms.length > 2
     || new Set(value.platforms).size !== value.platforms.length || value.platforms.some(platform => platform !== 'darwin' && platform !== 'win32')
     || !object(value.asset) || !keys(value.asset, ['name', 'bytes', 'sha256']) || value.asset.name !== assetName
@@ -265,8 +269,11 @@ async function validatePackage(bytes: Uint8Array, version: string, hostVersion: 
   if (!terminated) throw packageInvalid();
   const manifest = files.get('package/package.json'); if (!manifest || manifest.length > 64 * 1024) throw packageInvalid();
   let pkg: unknown; try { pkg = json(manifest); } catch { throw packageInvalid(); }
-  if (!object(pkg) || pkg.name !== PACKAGE_NAME || pkg.version !== version || !supportedPackageDshVersions(pkg).includes(hostVersion)
+  if (!object(pkg) || pkg.name !== PACKAGE_NAME || pkg.version !== version
     || pkg.main !== './lib/index.js' || !object(pkg.dsh) || pkg.dsh.manifestVersion !== 1 || !object(pkg.dsh.bundle) || pkg.dsh.bundle.patch !== './cordis.patch.yml') throw packageInvalid();
+  const supportedDshVersions = supportedPackageDshVersions(pkg);
+  if (!supportedDshVersions.includes(hostVersion)) throw packageInvalid();
+  const dshEngine = supportedDshVersions.join(' || ');
   for (const path of ['package/cordis.patch.yml', 'package/lib/index.js', 'package/lib/client.js']) if (!files.get(path)?.length) throw packageInvalid();
   for (const key of ['dependencies', 'optionalDependencies']) {
     const value = pkg[key]; if (value !== undefined && (!object(value) || Object.keys(value).length !== 0)) throw packageInvalid();
@@ -278,11 +285,15 @@ async function validatePackage(bytes: Uint8Array, version: string, hostVersion: 
     if (!object(pkg.peerDependencies) || !object(pkg.peerDependenciesMeta)) throw packageInvalid();
     for (const [name, value] of Object.entries(pkg.peerDependencies)) {
       const meta = pkg.peerDependenciesMeta[name];
-      if (!PEERS.has(name) || typeof value !== 'string' || value.length > 100 || !/^[\dA-Za-z.*^~<>=| -]+$/.test(value)
-        || !object(meta) || meta.optional !== true) throw packageInvalid();
+      if (!PEERS.has(name) || typeof value !== 'string' || !object(meta) || meta.optional !== true) throw packageInvalid();
+      // Only the two host-versioned peers can exceed the legacy limit, by
+      // repeating the exact versions already checked in engines.dsh.
+      if (HOST_PEERS.has(name) && dshEngine.length > 100) {
+        if (value !== dshEngine && value !== supportedDshVersions.join('||')) throw packageInvalid();
+      } else if (value.length > 100 || !/^[\dA-Za-z.*^~<>=| -]+$/.test(value)) throw packageInvalid();
     }
   }
-  return { dshEngine: (pkg.engines as Record<string, unknown>).dsh as string, supportedDshVersions: supportedPackageDshVersions(pkg) };
+  return { dshEngine, supportedDshVersions };
 }
 
 /** Reusable immediately before native installation; no extraction or execution. */

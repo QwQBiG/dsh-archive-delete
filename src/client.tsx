@@ -38,7 +38,8 @@ function finite(value: unknown): value is number { return typeof value === 'numb
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && Number(value) >= 0; }
 function optionalText(value: unknown): boolean { return value === undefined || typeof value === 'string'; }
 function workspaces(value: unknown): boolean {
-  return Array.isArray(value) && value.every(item => object(item) && identifier(item.id) && typeof item.title === 'string');
+  return Array.isArray(value) && value.every(item => object(item) && identifier(item.id) && typeof item.title === 'string'
+    && (item.mainDirectoryOnly === undefined || typeof item.mainDirectoryOnly === 'boolean'));
 }
 /** Display-only wire paths use '/' separators. Backslashes and colons can be
  * literal POSIX filename characters; API actions still accept IDs, never paths. */

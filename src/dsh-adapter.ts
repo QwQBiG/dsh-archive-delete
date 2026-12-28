@@ -20,7 +20,7 @@ import { SQLITE_SIDECAR_SUFFIXES } from './storage-sqlite.js';
 interface Header extends JsonObject { id: string; version: number; createdAt: number }
 interface Snapshot { header: Header; revision?: string; sizeBytes?: number; formatStatus?: string }
 interface SnapshotCatalog { snapshots: Snapshot[]; issues: DataIssue[]; protectedIds: Set<string>; unidentified: boolean }
-interface WorkspaceRecord { id: string; path: string; title?: string; sessionIds: string[]; updatedAt?: string }
+interface WorkspaceRecord { path?: string; defaultEnvironmentId?: string; title?: string; sessionIds: string[]; updatedAt?: string }
 interface WorkspaceState { workspaceIds: string[]; archivedSessionIds: string[]; pinnedSessionIds: string[]; [key: string]: unknown }
 interface Table {
   get(id: string): WorkspaceRecord | undefined;
@@ -32,7 +32,8 @@ interface Registry {
   requireTable(): Table;
   enqueueOperation<T>(operation: () => Promise<T>): Promise<T>;
   indexHeader(header: JsonObject): Promise<void>;
-  indexHeaders(headers: JsonObject[]): Promise<void>;
+  indexHeaders(headers: JsonObject[]): Promise<void> | void;
+  environments?: { get(id: string): unknown; mainDirectory(id: string): string };
   entities: Map<string, { record: WorkspaceRecord }>;
   headers: Map<string, unknown>;
   sessionPaths: Map<string, unknown>;
@@ -379,7 +380,19 @@ function storagePath(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.includes('\0') || !isAbsolute(value)) return undefined;
   try { assertLocalStoragePath(value); return resolve(value); } catch { return undefined; }
 }
-function registeredStorageWorkspace(ctx: HostContext, id: string): { id: string; title: string; path: unknown } | undefined {
+// DSH 0.4 exposes a main directory to the UI, but every resource belongs to the project.
+function projectDirectories(registry: Record<string, unknown>, record: Record<string, unknown>): unknown[] {
+  if (!('defaultEnvironmentId' in record)) return [record.path];
+  const store = registry.environments;
+  const id = record.defaultEnvironmentId;
+  if (typeof id !== 'string' || !id || !object(store) || typeof store.get !== 'function' || typeof store.mainDirectory !== 'function') return [];
+  const env: unknown = store.get(id);
+  if (!object(env) || env.id !== id || !Array.isArray(env.resources) || !env.resources.length) return [];
+  const paths = env.resources.map((item: unknown) => object(item) && item.kind === 'dir' ? item.path : undefined);
+  if (paths[0] !== store.mainDirectory(id) || paths.some(path => !storagePath(path))) return [];
+  return paths;
+}
+function registeredStorageWorkspace(ctx: HostContext, id: string): { id: string; title: string; paths: unknown[] } | undefined {
   const registry = storageService(ctx, 'workspaceRegistry');
   if (!object(registry) || typeof registry.requireState !== 'function' || !(registry.entities instanceof Map)) return undefined;
   try {
@@ -388,9 +401,10 @@ function registeredStorageWorkspace(ctx: HostContext, id: string): { id: string;
     const entity: unknown = registry.entities.get(id);
     if (!object(entity) || !object(entity.record)) return undefined;
     const record = entity.record;
+    const paths = projectDirectories(registry, record);
     const title = typeof record.title === 'string' && record.title.trim() ? record.title
-      : typeof record.path === 'string' ? basename(record.path) || 'Workspace' : 'Workspace';
-    return { id, title, path: record.path };
+      : typeof paths[0] === 'string' ? basename(paths[0]) || 'Workspace' : 'Workspace';
+    return { id, title, paths };
   } catch { return undefined; }
 }
 /** Cheap registry-only enumeration. Paths never cross the API boundary. */
@@ -403,7 +417,7 @@ export function getStorageWorkspaces(ctx: HostContext): StorageWorkspace[] {
     return [...new Set(state.workspaceIds)].flatMap((id: unknown) => {
       if (typeof id !== 'string' || !id || id.length > 512 || id.includes('\0')) return [];
       const entry = registeredStorageWorkspace(ctx, id);
-      return entry ? [{ id, title: entry.title }] : [];
+      return entry ? [{ id, title: entry.title, ...(entry.paths.length > 1 ? { mainDirectoryOnly: true } : {}) }] : [];
     });
   } catch { return []; }
 }
@@ -493,8 +507,12 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
     // Registered project folders require an explicit workspace scan even when
     // they live below DSH_HOME. Metadata enumeration does not read the project.
     const projectCandidates = getStorageWorkspaces(ctx).flatMap(workspace => {
-      const path = storagePath(registeredStorageWorkspace(ctx, workspace.id)?.path);
-      return path && !protectedWorkspace(path) ? [path] : [];
+      const paths = registeredStorageWorkspace(ctx, workspace.id)?.paths;
+      if (!paths?.length) throw new ArchiveError('unsafe-workspace', 'A workspace environment could not be resolved.');
+      return paths.flatMap(value => {
+        const path = storagePath(value);
+        return path && !protectedWorkspace(path) ? [path] : [];
+      });
     });
     const projects = (await Promise.all(projectCandidates.map(async path => {
       return protectedWorkspace(await observedPath(path)) ? [] : [path];
@@ -505,7 +523,7 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
   if (!workspaceId || workspaceId.length > 512 || workspaceId.includes('\0')) throw new ArchiveError('invalid-request', 'A registered workspace ID is required.');
   const selected = registeredStorageWorkspace(ctx, workspaceId);
   if (!selected) throw new ArchiveError('workspace-not-found', 'The selected workspace is no longer registered.');
-  const selectedPath = storagePath(selected.path);
+  const selectedPath = storagePath(selected.paths[0]);
   if (!selectedPath) throw new ArchiveError('unsafe-workspace', 'The selected workspace does not have a safe absolute path.');
   if (protectedWorkspace(selectedPath))
     throw new ArchiveError('unsafe-workspace', 'Select a project directory outside protected host storage.');
@@ -520,7 +538,7 @@ export async function getStorageSources(ctx: HostContext, workspaceId?: string):
     if (code(error) !== 'ENOENT') throw error;
   }
   const current = registeredStorageWorkspace(ctx, workspaceId);
-  if (!current || current.path !== selected.path) throw new ArchiveError('workspace-changed', 'The selected workspace changed. Select it again and rescan.');
+  if (!current || current.paths[0] !== selected.paths[0]) throw new ArchiveError('workspace-changed', 'The selected workspace changed. Select it again and rescan.');
   const exclusions = [...internalRoots, ...hostHomes].filter(path => isWithin(selectedPath, path));
   const excludePaths = [...new Set(exclusions)].filter(path => !exclusions.some(parent => parent !== path && isWithin(parent, path)));
   return [{ id: 'workspace', kind: 'workspace', label: selected.title, path: selectedPath, readOnly: true,
@@ -552,7 +570,8 @@ class NativeAdapter implements DshAdapter {
   private readonly cache: ProjectionCache | undefined;
   private readonly projections: Projections | undefined;
   private readonly sessionData: SessionDataService | undefined;
-  private readonly splitStore: boolean;
+  private readonly layout: 'classic' | 'split' | 'environment';
+  private get splitStore(): boolean { return this.layout !== 'classic'; }
   constructor(private readonly ctx: HostContext, private readonly paths: HostPaths,
     private readonly version: string, private readonly platform: string,
     private readonly lockExclusive: (fd: number) => Promise<void>,
@@ -562,13 +581,14 @@ class NativeAdapter implements DshAdapter {
     this.sessions = service(ctx, 'sessions');
     this.cache = service(ctx, 'sessionProjectionCache');
     this.projections = service(ctx, 'sessionProjections');
-    this.splitStore = version.startsWith('0.3.');
+    // Only exact versions admitted by capabilities() can use these service contracts.
+    this.layout = version.startsWith('0.2.') ? 'classic' : version.startsWith('0.3.') ? 'split' : 'environment';
     this.sessionData = this.splitStore ? service(ctx, 'sessionData') : undefined;
   }
   private async officialBackend(): Promise<boolean> {
     if (!this.persistence || typeof this.persistence.root !== 'string' || !isAbsolute(this.persistence.root)) return false;
     if (!this.splitStore) return this.persistence.name === 'session-persistence-jsonl';
-    // 0.3 no longer labels service instances. Verify the class from this host's installation.
+    // Since 0.3, the backend no longer labels service instances. Verify the class from this host's installation.
     const profile = service<{ installAnchor?: unknown }>(this.ctx, 'profileContext');
     if (typeof profile?.installAnchor !== 'string' || !isAbsolute(profile.installAnchor)) return false;
     try {
@@ -576,6 +596,16 @@ class NativeAdapter implements DshAdapter {
       const { JsonlSessionPersistence } = await importHost(pathToFileURL(file).href);
       return typeof JsonlSessionPersistence === 'function' && this.persistence instanceof JsonlSessionPersistence;
     } catch { return false; }
+  }
+  private canUpdateRegistry(): boolean {
+    const registry = this.registry;
+    if (!registry || !(registry.headers instanceof Map) || !(registry.entities instanceof Map)
+      || typeof registry.requireState !== 'function' || typeof registry.requireTable !== 'function'
+      || typeof registry.enqueueOperation !== 'function' || typeof registry.setState !== 'function'
+      || typeof registry[this.splitStore ? 'indexHeaders' : 'indexHeader'] !== 'function') return false;
+    if (this.layout === 'environment') return typeof registry.environments?.get === 'function'
+      && typeof registry.environments.mainDirectory === 'function';
+    return registry.sessionPaths instanceof Map && registry.missingSessionPaths instanceof Set && registry.invalidSessionPaths instanceof Map;
   }
   private canRestoreProjections(): boolean {
     if (!this.cache || typeof this.cache.requireTable !== 'function' || typeof this.cache.put !== 'function'
@@ -599,8 +629,7 @@ class NativeAdapter implements DshAdapter {
     else if (!isSupportedDshVersion(this.version)) unavailable('host-version', `This plugin does not support DSH Desktop ${this.version}. Choose a compatible plugin version to keep your current desktop. Supported DSH versions are ${SUPPORTED_DSH_VERSION_LABEL}.`);
     else if (!await this.officialBackend()) unavailable('session-backend', 'The official JSONL session backend is required.');
     else if (!this.sessions || typeof this.sessions.get !== 'function' || !this.ctx.waterfall || !this.ctx.emit) unavailable('session-services', 'Session activity and lifecycle services are unavailable.');
-    else if (!this.registry || !['requireState', 'requireTable', 'enqueueOperation', 'setState', this.splitStore ? 'indexHeaders' : 'indexHeader'].every((key) => typeof (this.registry as unknown as Record<string, unknown>)[key] === 'function')
-      || !(this.registry.headers instanceof Map) || !(this.registry.sessionPaths instanceof Map) || !(this.registry.missingSessionPaths instanceof Set) || !(this.registry.invalidSessionPaths instanceof Map)) unavailable('workspace-services', 'The DSH workspace adapter is incompatible.');
+    else if (!this.canUpdateRegistry()) unavailable('workspace-services', 'The DSH workspace adapter is incompatible.');
     else if (!this.canRestoreProjections()) unavailable('projection-services', 'The official projection-cache service is unavailable.');
     return { supported: reason === undefined, version: this.version, platform: this.platform, ...(reason ? { reason, reasonCode: reasonCode! } : {}) };
   }
@@ -655,9 +684,13 @@ class NativeAdapter implements DshAdapter {
     probeCheck(report, 'factory-unavailable', 'pass');
     const originalLoop = symbols.original ? (loop as Record<symbol, unknown>)[symbols.original] ?? loop : loop;
     if (!object(originalLoop) || !object(originalLoop.runtime) || !object(originalLoop.runtime.ctx)
-      || !object(factory) || (this.splitStore
-        ? originalLoop.factory !== factory || !['createAgent', 'resume', 'createFromData'].every(key => typeof factory[key] === 'function')
-        : originalLoop !== factory)) return unavailable('factory-identity');
+      || !object(factory) || (this.splitStore ? originalLoop.factory !== factory : originalLoop !== factory))
+      return unavailable('factory-identity');
+    // The 0.4 factory takes a single discriminated start request. The registry
+    // still owns creation, and this plugin only inspects the registered target.
+    if (this.layout === 'environment' && typeof factory.start !== 'function') return unavailable('factory-identity');
+    if (this.layout === 'split' && !['createAgent', 'resume', 'createFromData'].every(key => typeof factory[key] === 'function'))
+      return unavailable('factory-identity');
     probeCheck(report, 'factory-identity', 'pass');
     const loopContext = originalLoop.runtime.ctx;
     const registry = loopContext.registry;
@@ -962,7 +995,7 @@ class NativeAdapter implements DshAdapter {
     const account = accounts[0];
     const activity = (await this.ctx.waterfall!('workspace/session-activity', { sessionId: header.id }, async () => [])).map(normalizeActivity);
     return { id: header.id, title: titleOf(this.cached(header, true), header), directory, revision, header: cloneHeader(header),
-      ...(account?.record ? { workspaceId: account.id, workspacePath: account.record.path, accountIndex: account.record.sessionIds.indexOf(header.id) } : {}),
+      ...(account?.record ? { workspaceId: account.id, ...(account.record.path ? { workspacePath: account.record.path } : {}), accountIndex: account.record.sessionIds.indexOf(header.id) } : {}),
       archived: state.archivedSessionIds.includes(header.id), pinned: state.pinnedSessionIds.includes(header.id),
       loaded: this.sessions!.get(header.id) !== undefined, activity, sizeBytes };
   }
@@ -1118,8 +1151,12 @@ class NativeAdapter implements DshAdapter {
       await this.registry!.setState({ ...state, archivedSessionIds: state.archivedSessionIds.filter((id) => !ids.has(id)), pinnedSessionIds: state.pinnedSessionIds.filter((id) => !ids.has(id)) });
       for (const id of ids) {
         await this.cache!.requireTable().delete(id);
-        this.registry!.headers.delete(id); this.registry!.sessionPaths.delete(id);
-        this.registry!.missingSessionPaths.delete(id); this.registry!.invalidSessionPaths.delete(id);
+        this.registry!.headers.delete(id);
+        if (this.layout !== 'environment') {
+          this.registry!.sessionPaths.delete(id);
+          this.registry!.missingSessionPaths.delete(id);
+          this.registry!.invalidSessionPaths.delete(id);
+        }
       }
     });
     for (const id of ids) this.ctx.emit!('api-session/removed', id);
@@ -1139,7 +1176,10 @@ class NativeAdapter implements DshAdapter {
       for (const { member, snapshot } of restored) {
         if (!this.splitStore) await this.registry!.indexHeader(snapshot.header);
         const account = member.workspaceId ? table.get(member.workspaceId) : undefined;
-        if (member.workspaceId && account && account.path === member.workspacePath) {
+        // A migrated workspace keeps its ID. Directories can move or be shared.
+        if (member.workspaceId && account && (this.layout === 'environment'
+          ? this.registry!.requireState().workspaceIds.includes(member.workspaceId)
+          : account.path === member.workspacePath)) {
           const record = await table.update(member.workspaceId, (current) => {
             if (current.sessionIds.includes(member.id)) return current;
             const sessionIds = [...current.sessionIds];

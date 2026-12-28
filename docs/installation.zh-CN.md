@@ -10,7 +10,7 @@
 @qwqbig/dsh-archive-delete
 ```
 
-v0.0.11 适用于 macOS 和 Windows 上的 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4**，使用 JSONL 存储。DSH **0.3.0-rc.5** 需要 v0.0.12 或更高的兼容版本。可在 [npm 版本页](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)核对发布情况。锁定桌面端版本时，可以指定插件版本，例如 `@qwqbig/dsh-archive-delete@0.0.11`。
+v0.0.11 适用于 macOS 和 Windows 上的 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4**，使用 JSONL 存储。DSH **0.3.0-rc.5** 和 **0.4.0-rc.1** 需要 v0.0.12 或更高的兼容版本。可在 [npm 版本页](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)核对发布情况。锁定桌面端版本时，可以指定插件版本，例如 `@qwqbig/dsh-archive-delete@0.0.11`。
 
 桌面端通常使用 `desktop`，Web 使用 `web`，各自加载所在 profile 的插件。数据存放在 `DSH_HOME` 下。若提示重启，macOS 按 **⌘Q**，Windows 从系统托盘选择 **退出**，然后重新打开 DSH。
 
@@ -39,7 +39,7 @@ DSH 可以释放自己持有的闲置会话，直接移入回收站。如果会�
 
 扫描结束后可以看到已测得的总量。工作区下方列出占用最大的三项，以及它们在已测路径中的占比。每个一级目录单独统计，根目录里的文件合并统计。展开可查看其余位置、文件类型或大文件。扫描只完成了一部分时，**统计详情** 会列出跳过的项目。
 
-DSH 扫描覆盖宿主配置的存储位置，并排除已登记的项目目录。要查看项目文件，请选择对应的工作区。如果工作区包含 DSH 数据目录，扫描会从项目占用中排除整个数据目录。同一位置再次扫描时，上次结果及时间会保留到新结果返回；取消或失败后，上次结果仍会显示，并标明是较早的记录。切换扫描范围时会清空旧结果。
+DSH 扫描覆盖宿主配置的存储位置，并排除已登记的项目目录。在 DSH 0.4 中，多目录工作区会标注「主目录」。选择工作区后只扫描主目录，扫描 DSH 时会排除工作区的全部目录。如果工作区包含 DSH 数据目录，扫描会从项目占用中排除整个数据目录。同一位置再次扫描时，上次结果及时间会保留到新结果返回；取消或失败后，上次结果仍会显示，并标明是较早的记录。切换扫描范围时会清空旧结果。
 
 大小按文件长度计算，总计会将已核实的重复路径和硬链接只计一次。分类之间可能重叠，因此不能直接相加。每次扫描最多覆盖 50,000 个条目、32 层目录和约 5 秒工作；达到上限或遇到访问问题时，会标明结果不完整并列出跳过项。存储查看只读取数据。文件类型说明布局和格式，实际用途仍需结合内容判断。
 
@@ -108,7 +108,7 @@ dsh plugin --profile desktop add @qwqbig/dsh-archive-delete
 安装后，打开管理弹窗，并在插件详情中确认组件处于运行状态。成功启动时，日志还会出现：
 
 ```text
-[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-rc.1 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 插件无法加载时，可以用 Doctor 检查 profile 登记、包文件、宿主版本和存储访问。使用 Node 24+，并将路径替换为实际的 home、profile 和 runtime：
@@ -170,7 +170,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 | --- | --- |
 | 已安装包但没有管理按钮 | 检查当前 profile、bundle 条目和启动日志 |
 | `skipping profile bundle … cannot resolve` | 重装依赖，或在卸载后移除残留 bundle 条目 |
-| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` 和 JSONL 存储；弹窗显示检测到的版本 |
+| 宿主不受支持 | 使用 Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-rc.1` 和 JSONL 存储；弹窗显示检测到的版本 |
 | 桌面端内置 `pnpm.mjs` 报 `MODULE_NOT_FOUND` | 用 Doctor 检查桌面端安装并修复缺失的运行时，见 [升级 DSH 桌面端后](#升级-dsh-桌面端后) |
 | `ERR_PNPM_IGNORED_BUILDS` | 核对请求脚本的具体包；本 Release 包已预编译 |
 | `duplicated mapping key` | 修复 profile 的 `pnpm-workspace.yaml` 中重复／无效的 `allowBuilds` 键，含 `:` 的键加引号 |

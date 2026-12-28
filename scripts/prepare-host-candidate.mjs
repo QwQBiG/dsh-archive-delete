@@ -7,9 +7,8 @@ const manifestFile = new URL('../package.json', import.meta.url);
 const supported = JSON.parse(await readFile(versionsFile, 'utf8'));
 const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
 const peers = ['@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-home-paths'];
-const currentRange = supported.join(' || ');
-assert.equal(manifest.engines.dsh, currentRange);
-for (const peer of peers) assert.equal(manifest.peerDependencies[peer], currentRange);
+assert.equal(manifest.engines.dsh, supported.join(' || '));
+for (const peer of peers) assert.equal(manifest.peerDependencies[peer], supported.join('||'));
 
 const candidate = process.env.DSH_CANDIDATE_VERSION;
 if (candidate && !isExactDshVersion(candidate)) throw new Error('Use an exact DSH version for compatibility testing.');
@@ -23,9 +22,8 @@ if (process.argv[2] === 'matrix') {
   assert.ok(candidate, 'Set DSH_CANDIDATE_VERSION to test a candidate in this disposable checkout.');
   if (!supported.includes(candidate)) {
     const versions = [...supported, candidate];
-    const range = versions.join(' || ');
-    manifest.engines.dsh = range;
-    for (const peer of peers) manifest.peerDependencies[peer] = range;
+    manifest.engines.dsh = versions.join(' || ');
+    for (const peer of peers) manifest.peerDependencies[peer] = versions.join('||');
     await writeFile(versionsFile, `${JSON.stringify(versions, null, 2)}\n`);
     await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   }

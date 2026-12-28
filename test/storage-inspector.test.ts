@@ -121,6 +121,31 @@ test('registered projects may contain host state or live below DSH home while in
   } finally { await f.cleanup(); }
 });
 
+test('environment workspaces exclude every resource from the host scan and select only the live main directory', async t => {
+  const f = await fixture(); t.after(f.cleanup);
+  await writeFile(f.anchor, JSON.stringify({ name: '@deepseek-ai/dsh', version: '0.4.0-rc.1' }));
+  const paths = [join(f.home, 'primary'), join(f.home, 'secondary')];
+  for (const [index, path] of paths.entries()) {
+    await mkdir(path);
+    await writeFile(join(path, 'project.txt'), Buffer.alloc(index + 1));
+  }
+  const resources = paths.map(path => ({ kind: 'dir', path }));
+  Object.assign(f.record, { defaultEnvironmentId: 'env' });
+  Object.assign(f.ctx.workspaceRegistry!, { environments: {
+    get: (id: string) => ({ id, resources }), mainDirectory: () => resources[0]?.path,
+  } });
+  const inspector = new StorageInspector(resolver(f.ctx));
+  assert.deepEqual(inspector.workspaces(), [{ id: 'project', title: 'Selected project', mainDirectoryOnly: true }]);
+  const host = await inspector.scan();
+  assert.ok(!host.categories.some(c => c.largestFiles.some(file => file.relativePath.includes('project.txt'))));
+  assert.equal((await inspector.scan('project')).fileBytes, 1);
+  resources.reverse();
+  assert.equal((await inspector.scan('project')).fileBytes, 2);
+  resources.length = 0;
+  await assert.rejects(inspector.scan('project'), { code: 'unsafe-workspace' });
+  await assert.rejects(inspector.scan(), { code: 'unsafe-workspace' });
+});
+
 test('workspace links are refused and missing projects are observed without creating them', async () => {
   const f = await fixture();
   try {

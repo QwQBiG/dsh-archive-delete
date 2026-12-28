@@ -10,7 +10,7 @@ In **Plugins → Add plugin**, enter the package name. Choose **Enable now** aft
 @qwqbig/dsh-archive-delete
 ```
 
-v0.0.11 supports DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS and Windows with JSONL storage. DSH **0.3.0-rc.5** needs v0.0.12 or a later compatible build. Check [published versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions). If you pin Desktop, you can select an exact plugin version such as `@qwqbig/dsh-archive-delete@0.0.11`.
+v0.0.11 supports DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS and Windows with JSONL storage. DSH **0.3.0-rc.5** and **0.4.0-rc.1** require v0.0.12 or a later compatible build. Check [published versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions). If you pin Desktop, you can select an exact plugin version such as `@qwqbig/dsh-archive-delete@0.0.11`.
 
 Desktop normally uses the `desktop` profile and Web uses `web`. Each loads its own plugins. Data lives under `DSH_HOME`. If DSH asks for a restart, use **⌘Q** on macOS or **Quit** in the Windows tray, then reopen DSH.
 
@@ -39,7 +39,7 @@ Choose **Scan DSH storage**, or pick a registered workspace and choose **Scan se
 
 A completed scan shows the measured total. For a workspace, the three largest locations appear underneath, with their share of measured path bytes. Each top-level folder has its own row. Files at the root share one row. Expand the remaining locations, file types or largest files to inspect them. If the scan was partial, **Statistics details** shows what was skipped.
 
-A DSH scan covers the host's configured storage locations and excludes registered project directories. To inspect a project, select its workspace instead. If the workspace contains the DSH data directory, the scan excludes that directory from the project total. When you scan the same location again, the previous result and timestamp stay visible until the new result is ready. If you cancel or the scan fails, that result remains marked as an earlier observation. Choosing a different scope clears it.
+A DSH scan covers the host's configured storage locations and excludes registered project directories. Select a workspace to scan its main directory. On DSH 0.4, the label “main directory” identifies workspaces with multiple directories. The DSH scan excludes all of them. If the workspace contains the DSH data directory, the scan excludes that directory from the project total. When you scan the same location again, the previous result and timestamp stay visible until the new result is ready. If you cancel or the scan fails, that result remains marked as an earlier observation. Choosing a different scope clears it.
 
 Sizes use the logical length of each file. The overall total counts verified duplicate paths and hard links once. Category totals may overlap, so they should not be added together. A scan covers up to 50,000 entries, 32 directory levels and about 5 seconds of work; limits and access problems appear as partial coverage and skipped entries. Storage inspection is read-only. File types describe the layout and format of files; their contents determine their purpose.
 
@@ -108,7 +108,7 @@ Start DSH and open the management dialog. If a standalone CLI rejects the reserv
 To check that the plugin has loaded, open its management dialog and look for a running component in the plugin details. A successful startup also writes this log line:
 
 ```text
-[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
+[archive-delete] v0.0.12 loaded · target DSH 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-rc.1 (host 0.2.1-rc.5) · trash "/absolute/path/to/dsh-home/archive-delete/trash"
 ```
 
 If the plugin does not load, Doctor can check profile registration, package files, the host version and storage access. Use Node 24+ and substitute your actual home, profile and runtime paths:
@@ -170,7 +170,7 @@ Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
 | --- | --- |
 | Installed package, no management button | Check the current profile, bundle entry and startup log |
 | `skipping profile bundle … cannot resolve` | Reinstall the dependency, or remove its stale bundle entry after uninstall |
-| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` with JSONL storage; the dialog reports the detected version |
+| Unsupported host | Use Desktop `0.2.1-rc.3` / `0.2.1-rc.5` / `0.2.2-rc.3` / `0.2.2-rc.5` / `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-rc.1` with JSONL storage; the dialog reports the detected version |
 | `MODULE_NOT_FOUND` for Desktop's bundled `pnpm.mjs` | Check the Desktop installation with Doctor and repair the missing runtime. See [After upgrading DSH Desktop](#after-upgrading-dsh-desktop) |
 | `ERR_PNPM_IGNORED_BUILDS` | Check which package requests a script; this Release package is precompiled |
 | `duplicated mapping key` | Repair duplicate/malformed `allowBuilds` keys in the profile's `pnpm-workspace.yaml`; quote keys containing `:` |
