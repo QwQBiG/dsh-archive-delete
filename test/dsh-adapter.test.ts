@@ -153,7 +153,7 @@ test('adapter and storage admit only explicitly supported host manifests', async
     for (const [version, expected] of [
       ['0.2.1-rc.3', true], ['0.2.1-rc.5', true], ['0.2.2-rc.3', true], ['0.2.2-rc.5', true],
       ['0.2.1-rc.4', false], ['0.2.1-rc.6', false], ['0.2.2-rc.2', false], ['0.2.2-rc.4', false], ['0.2.2', false],
-      ['0.3.0', false], ['0.3.0-rc.2', false], ['0.3.0-rc.3', false], ['0.3.0-rc.6', false],
+      ['0.4.0', false], ['0.4.0-rc.2', false], ['0.3.0', false], ['0.3.0-rc.2', false], ['0.3.0-rc.3', false], ['0.3.0-rc.6', false],
     ] as const) {
       await writeFile(anchor, JSON.stringify({ name: '@deepseek-ai/dsh', version }));
       const adapter = await createDshAdapter(ctx, { home: f.home, platform: 'darwin', lockExclusive: async () => {} });
@@ -172,11 +172,11 @@ test('adapter and storage admit only explicitly supported host manifests', async
   } finally { await f.cleanup(); }
 });
 
-test('supported 0.3 builds admit storage inspection but reject the legacy JSONL service', async t => {
+test('supported split-store builds admit storage inspection but reject the legacy JSONL service', async t => {
   const f = await fixture(); t.after(f.cleanup);
   const anchor = join(f.home, 'live-host-package.json');
   const ctx = { ...f.ctx, profileContext: { installAnchor: anchor }, dshHomePath: () => f.home };
-  for (const version of ['0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5']) {
+  for (const version of ['0.3.0-rc.1', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-rc.1']) {
     await writeFile(anchor, JSON.stringify({ name: '@deepseek-ai/dsh', version }));
     const adapter = await createDshAdapter(ctx, { home: f.home, platform: 'darwin', lockExclusive: async () => {} });
     const status = await adapter.capabilities();
@@ -579,7 +579,7 @@ async function idleLifecycleFixture() {
   Object.assign(f.ctx, { sessions: sessionService, agents, agentLoop: loop, fiber, logger: { warn: (message: string) => warnings.push(message) } });
   const adapter = await createDshAdapter(f.ctx, { home: f.home, version: '0.2.1-rc.3', platform: 'darwin', effectSymbol: effect, lockExclusive: async () => {} });
   const group = await adapter.inspect(id);
-  return { ...f, adapter, group, agent, agents, loop, fiber, sessionService, liveSessions, liveAgents, warnings,
+  return { ...f, adapter, group, agent, agents, loop, fiber, effect, sessionService, liveSessions, liveAgents, warnings,
     disposed: () => disposed, flushed: () => flushed };
 }
 
@@ -592,6 +592,20 @@ function attachVerifiedScope(f: Awaited<ReturnType<typeof idleLifecycleFixture>>
   loopCtx.registry.values = () => [{ fibers: new Set([root, scopeFiber]) }];
   Object.assign(f.agent, { ctx, loopCtx, scope: { ctx, rawDispose: dispose } });
 }
+
+test('0.4 accepts only the exact registered start factory and never invokes it to probe ownership', async t => {
+  const f = await idleLifecycleFixture(); t.after(f.cleanup);
+  const factory = { start() { assert.fail('unexpected factory call'); } };
+  const ctx = { ...f.ctx, agents: { ...f.agents, requireFactory: () => ({ target: factory }) },
+    agentLoop: { ...f.loop, factory: { ...factory } as unknown } };
+  const adapter = await createDshAdapter(ctx, { home: f.home, version: '0.4.0-rc.1', platform: 'darwin', effectSymbol: f.effect });
+  assert.equal((await adapter.probeIdleRelease!()).reasonCode, 'factory-identity');
+  ctx.agentLoop.factory = factory;
+  assert.equal((await adapter.probeIdleRelease!()).status, 'available');
+  Object.assign(factory, { start: undefined, createAgent() {}, resume() {}, createFromData() {} });
+  assert.equal((await adapter.probeIdleRelease!()).reasonCode, 'factory-identity');
+  assert.equal(f.flushed(), 0); assert.equal(f.disposed(), 0);
+});
 
 test('idle release still flushes and settles the verified native owner without diagnostic noise', async t => {
   const f = await idleLifecycleFixture(); t.after(f.cleanup);

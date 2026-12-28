@@ -162,6 +162,33 @@ if (SessionData) test(`stock ${runtimeVersion}: a backend name alone cannot admi
   }
 });
 
+if (runtimeVersion.startsWith('0.4.')) test(`stock ${runtimeVersion}: restore by workspace ID after changing and sharing the main directory`, async t => {
+  const f = await fixture(t);
+  f.ctx.provide('dshHomePath', () => f.home);
+  const next = join(f.home, 'shared'); await mkdir(next);
+  const other = await f.registry.create(next, 'Other workspace');
+  const session = await f.create('environment-move');
+  const id = session.id;
+  assert.equal((await f.execute('trash', [id])).items[0]!.status, 'moved');
+  const entry = (await f.api.list()).trash[0]!;
+  const manifest = await f.store.manifest(entry.id);
+  assert.equal(manifest.group.members[0]!.workspaceId, f.workspace.id);
+  assert.equal(f.workspace.accounts(id), false);
+  await f.registry.environments.setResources(f.workspace.defaultEnvironmentId, [
+    { kind: 'dir', path: next }, { kind: 'dir', path: f.project },
+  ]);
+  const ctx = f.ctx as HostContext;
+  assert.equal(getStorageWorkspaces(ctx).find(workspace => workspace.id === f.workspace.id)?.mainDirectoryOnly, true);
+  assert.equal((await getStorageSources(ctx, f.workspace.id))[0]?.path, next);
+  const excluded = (await getStorageSources(ctx)).find(row => row.id === 'other')!.excludePaths!;
+  assert.ok(excluded.includes(next) && excluded.includes(f.project));
+  assert.equal((await f.execute('restore', [entry.id])).items[0]!.status, 'restored');
+  assert.equal(f.workspace.accounts(id), true);
+  assert.equal(other.accounts(id), false);
+  assert.ok(f.registry.archivedSessionIds.includes(id));
+  assert.equal(f.workspace.getSessionHeaders()[0].id, id);
+});
+
 test(`stock ${runtimeVersion}: true JSONL and registry trash/restore/purge, official title survives domain reopen`, async t => {
   const f = await fixture(t); const parent = await f.create('native-parent', 'Native synthetic title');
   assert.equal((await f.adapter.capabilities()).supported, true);

@@ -31,7 +31,7 @@ Open **Plugins → Add plugin**, enter the npm package name and choose **Enable 
 
 **Next update**　Select **Refresh** in Plugins. Open the plugin details, then choose **Update to** in **Versions**. If you installed a `.tgz`, use the plugin’s **Check** button or [switch to npm](docs/installation.md#updates).
 
-**Compatibility**　macOS and Windows with JSONL storage. v0.0.11 supports DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1 and 0.3.0-rc.4. DSH 0.3.0-rc.5 needs v0.0.12 or a later compatible build. Check the [published releases](https://github.com/QwQBiG/dsh-archive-delete/releases/latest) before installing.
+**Compatibility**　macOS and Windows with JSONL storage. v0.0.11 supports DSH Desktop 0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.3, 0.2.2-rc.5, 0.3.0-rc.1 and 0.3.0-rc.4. DSH 0.3.0-rc.5 and 0.4.0-rc.1 require v0.0.12 or a later compatible build. Check the [published releases](https://github.com/QwQBiG/dsh-archive-delete/releases/latest) before installing.
 
 [Plugin disabled after a Desktop update or missing pnpm.mjs](docs/installation.md#after-upgrading-dsh-desktop)
 

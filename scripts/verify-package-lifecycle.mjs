@@ -263,7 +263,7 @@ const retainedBytes = await readFile(retainedLog);
 // Versions panel. Restrict both the manager and its pnpm process to loopback.
 async function verifyRegistryUpgrade() {
   const { PluginManager } = await host('@deepseek-ai/dsh-plugin-manager');
-  const required = ['0.3.0-rc.4', '0.3.0-rc.5'].includes(hostVersion);
+  const required = ['0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-rc.1'].includes(hostVersion);
   if (!['inspect', 'listVersions', 'updateBundle'].every(key => typeof PluginManager.prototype[key] === 'function')) {
     assert.ok(!required, `Expected native registry updates on DSH ${hostVersion}`);
     return;

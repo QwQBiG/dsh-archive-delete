@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import { createGithubUpdateSource, supportedPackageDshVersions, validateUpdatePackage, type GithubUpdateSourceOptions } from '../src/update-source.js';
@@ -224,7 +229,7 @@ test('one prebuilt package declares a bounded union of exact host versions throu
   for (const declaration of [null, {}, [], '', `${HOST} || ${HOST}`, `${HOST} || ^0.2.1`, `${HOST} || 0.2.1-rc.05`,
     `${HOST} || 999999999999999999.0.0`, `${HOST} ||`, `${HOST}||0.2.1-rc.5`, ` ${HOST}`, `${HOST} `,
     `${HOST} || >0.2.1-rc.3`, `${HOST} || *`, `${HOST} || 0.2.1-rc.3 - 0.2.1-rc.5`,
-    [HOST, ...Array.from({ length: 8 }, (_, i) => `0.2.${i}`)].join(' || ')]) {
+    [HOST, ...Array.from({ length: 16 }, (_, i) => `0.2.${i}`)].join(' || ')]) {
     const invalid = manifest(); invalid.engines.dsh = declaration;
     await assert.rejects(validateUpdatePackage(gzipSync(tar(entries(invalid))), VERSION, HOST), { code: 'update-package-invalid' });
   }
@@ -236,6 +241,61 @@ test('one prebuilt package declares a bounded union of exact host versions throu
     (value: Record<string, any>) => { value.peerDependenciesMeta.react.optional = false; }]) {
     const invalid = structuredClone(pkg); change(invalid);
     await assert.rejects(validateUpdatePackage(gzipSync(tar(entries(invalid))), VERSION, '0.2.1-rc.5'), { code: 'update-package-invalid' });
+  }
+});
+
+test('candidate preparation preserves the compact host peers across the legacy updater limit', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'archive-host-admission-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  for (const sub of ['scripts', 'src']) await mkdir(join(dir, sub));
+  for (const path of ['scripts/prepare-host-candidate.mjs', 'scripts/check-host-updates.mjs'])
+    await copyFile(new URL(`../${path}`, import.meta.url), join(dir, path));
+  const current = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  // Exercise the 8 → 9 transition even after additional hosts ship.
+  const versions = supportedPackageDshVersions(current).slice(0, 8);
+  const peers = ['@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-home-paths'];
+  const prior = manifest();
+  prior.engines.dsh = versions.join(' || ');
+  for (const name of peers) {
+    prior.peerDependencies[name] = current.peerDependencies[name].split('||').slice(0, 8).join('||');
+    prior.peerDependenciesMeta[name] = { optional: true };
+    assert.ok(prior.peerDependencies[name].length <= 100, 'v0.0.11 must accept the eight-host release');
+  }
+  await writeFile(join(dir, 'package.json'), JSON.stringify(prior));
+  await writeFile(join(dir, 'src/host-versions.json'), JSON.stringify(versions));
+  const candidate = '9.9.9-rc.1';
+  const env = { ...process.env, DSH_CANDIDATE_VERSION: candidate };
+  await promisify(execFile)(process.execPath, ['scripts/prepare-host-candidate.mjs', 'admit'], { cwd: dir, env });
+  const next = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+  assert.deepEqual(supportedPackageDshVersions(next), [...versions, candidate]);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'src/host-versions.json'), 'utf8')), [...versions, candidate]);
+  for (const name of peers) assert.equal(next.peerDependencies[name], [...versions, candidate].join('||'));
+  await validateUpdatePackage(gzipSync(tar(entries(next))), next.version, candidate);
+});
+
+test('larger releases accept long peers only when they mirror the exact host versions', async () => {
+  const pkg = manifest();
+  const boot = '@deepseek-ai/dsh-app-boot'; const home = '@deepseek-ai/dsh-home-paths';
+  const packed = () => gzipSync(tar(entries(pkg)));
+  for (const count of [8, 9, 16]) {
+    const hosts = [HOST, ...Array.from({ length: count - 1 }, (_, i) => `0.4.0-rc.${i + 1}`)];
+    pkg.engines.dsh = hosts.join(' || ');
+    for (const name of [boot, home]) {
+      pkg.peerDependencies[name] = hosts.join('||');
+      pkg.peerDependenciesMeta[name] = { optional: true };
+    }
+    assert.deepEqual(supportedPackageDshVersions(pkg), hosts);
+    await validateUpdatePackage(packed(), VERSION, hosts.at(-1)!);
+    await assert.rejects(validateUpdatePackage(packed(), VERSION, '0.4.0'), { code: 'update-package-invalid' });
+  }
+  pkg.peerDependencies[boot] = pkg.engines.dsh;
+  await validateUpdatePackage(packed(), VERSION, HOST);
+  for (const [name, value] of [[boot, pkg.engines.dsh.replace(HOST, '0.9.0')], [home, '*'],
+    ['react', pkg.engines.dsh], ['@deepseek-ai/cordis', pkg.engines.dsh]] as const) {
+    const invalid = structuredClone(pkg);
+    invalid.peerDependencies[name] = value;
+    invalid.peerDependenciesMeta[name] = { optional: true };
+    await assert.rejects(validateUpdatePackage(gzipSync(tar(entries(invalid))), VERSION, HOST), { code: 'update-package-invalid' });
   }
 });
 

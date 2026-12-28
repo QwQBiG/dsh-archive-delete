@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { SUPPORTED_DSH_VERSION_LABEL, isSupportedDshVersion, type Action, type BatchResult, type ItemStatus, type Preview, type StorageOverview, type SupportStatus } from './contracts.js';
+import { SUPPORTED_DSH_VERSION_LABEL, isSupportedDshVersion, type Action, type BatchResult, type ItemStatus, type Preview, type StorageOverview, type StorageWorkspace, type SupportStatus } from './contracts.js';
 import { ArchiveClientController, canExecutePreview, archivedRows, pageCount, pageItems, trashRows, type ArchiveSort, type ArchiveTab, type ClientError, type ClientState, type StorageClientState } from './client-state.js';
 import type { UsageCategory, UsageCounters, UsageFile } from './storage-usage.js';
 import { UpdateCard, updateEn, updateZh, UPDATE_CSS } from './update-ui.js';
@@ -82,6 +82,7 @@ export const en = {
   storagePrevious: 'Showing the previous scan.',
   sort: 'Sort', sortDefault: 'Default order', sortSize: 'Largest first',
   storageHost: 'DSH storage', storageHostScan: 'Scan DSH storage', storageWorkspace: 'Workspace', storageWorkspaceChoose: 'Choose a workspace…', storageWorkspaceScan: 'Scan selected workspace', storageScan: 'Scan',
+  storageMainDirectory: '{name} (main directory)',
   storageWorkspaceHint: 'Choose a workspace, then scan.',
   storageReadOnly: 'Read-only', storageScanning: 'Reading file metadata…', storageCancel: 'Cancel scan',
   storageRefreshWorkspaces: 'Refresh workspace list',
@@ -182,6 +183,7 @@ export const zh: Record<TextKey, string> = {
   storagePrevious: '上次扫描结果。',
   sort: '排序', sortDefault: '默认顺序', sortSize: '按大小从大到小',
   storageHost: 'DSH 存储', storageHostScan: '扫描 DSH 存储', storageWorkspace: '工作区', storageWorkspaceChoose: '请选择工作区…', storageWorkspaceScan: '扫描所选工作区', storageScan: '扫描',
+  storageMainDirectory: '{name}（主目录）',
   storageWorkspaceHint: '选择工作区后点击扫描。',
   storageReadOnly: '只读', storageScanning: '正在读取文件信息…', storageCancel: '取消扫描',
   storageRefreshWorkspaces: '刷新工作区列表',
@@ -332,6 +334,9 @@ function EmptyState({ tab, t }: { tab: Exclude<ArchiveTab, 'storage'>; t: Transl
   return <div className="dad-empty"><span className="dad-empty-icon"><PanelIcon icon={tab} size={21} /></span><strong>{t(tab === 'archived' ? 'noArchives' : 'noTrash')}</strong><p>{t(tab === 'archived' ? 'emptyArchivesHint' : 'emptyTrashHint')}</p></div>;
 }
 
+function workspaceLabel(workspace: StorageWorkspace, t: Translate): string {
+  return workspace.mainDirectoryOnly ? t('storageMainDirectory', { name: workspace.title }) : workspace.title;
+}
 function storageCategoryTitle(category: UsageCategory, t: Translate): string {
   const names: Record<string, TextKey> = {
     sessions: 'storageCategorySessions', 'session-logs': 'storageCategorySessions',
@@ -433,7 +438,7 @@ export function StorageResultContent({ result, t }: { result: StorageOverview; t
   const notes = categories.filter(category => category.issues.length > 0 || Object.entries(counterLabels).some(([key]) => category.counters[key as keyof UsageCounters] > 0));
   return <div className="dad-storage-result">
     <section className="dad-storage-total" aria-label={t('storageMeasured')}>
-      <div className="dad-storage-total-heading"><span className="dad-storage-scope"><PanelIcon icon={result.scope === 'host' ? 'storage' : 'workspace'} /><span>{result.scope === 'host' ? t('storageHost') : workspace?.title || t('storageWorkspace')}</span></span><span className="dad-badge" data-partial={!result.complete}>{t(result.complete ? 'storageComplete' : 'storagePartial')}</span></div>
+      <div className="dad-storage-total-heading"><span className="dad-storage-scope"><PanelIcon icon={result.scope === 'host' ? 'storage' : 'workspace'} /><span>{result.scope === 'host' ? t('storageHost') : workspace ? workspaceLabel(workspace, t) : t('storageWorkspace')}</span></span><span className="dad-badge" data-partial={!result.complete}>{t(result.complete ? 'storageComplete' : 'storagePartial')}</span></div>
       <span className="dad-muted">{t('storageMeasured')}</span><div className="dad-storage-size-row"><strong className="dad-storage-size">{measured ? formatBytes(result.fileBytes) : t('storageUnknown')}</strong>{measured && <span>{t('storageFileCount', { n: result.uniqueFileCount })}</span>}</div>
       <time dateTime={isoTime(result.finishedAt)} className="dad-hint">{t('storageUpdated', { time: formatTimestamp(result.finishedAt, t) })}</time>
       {!result.complete && <p className="dad-storage-partial" role="status">{t('storagePartialHint')}</p>}
@@ -460,7 +465,7 @@ export function StorageResultContent({ result, t }: { result: StorageOverview; t
 }
 
 export function StorageContent({ state, workspaces, controller, supported, t, Button }: {
-  state: StorageClientState; workspaces: readonly { id: string; title: string }[]; controller: ArchiveClientController;
+  state: StorageClientState; workspaces: readonly StorageWorkspace[]; controller: ArchiveClientController;
   supported: boolean; t: Translate; Button: NativePrimitives['Button'];
 }) {
   const workspaceId = useId();
@@ -477,7 +482,7 @@ export function StorageContent({ state, workspaces, controller, supported, t, Bu
       </div>
       <div className="dad-storage-workspace">
         <label className="dad-storage-scope" htmlFor={workspaceId}><PanelIcon icon="workspace" />{t('storageWorkspace')}</label>
-        <div className="dad-storage-fields"><select id={workspaceId} value={state.workspaceId} disabled={!available} onChange={event => controller.setStorageWorkspace(event.target.value)}><option value="">{t('storageWorkspaceChoose')}</option>{workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.title}</option>)}</select><Button variant="outline" aria-label={t('storageWorkspaceScan')} disabled={!available || state.scanning || !workspaces.some(workspace => workspace.id === state.workspaceId)} onClick={() => { void controller.scanStorage('workspace'); }}>{t('storageScan')}</Button></div>
+        <div className="dad-storage-fields"><select id={workspaceId} value={state.workspaceId} disabled={!available} onChange={event => controller.setStorageWorkspace(event.target.value)}><option value="">{t('storageWorkspaceChoose')}</option>{workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspaceLabel(workspace, t)}</option>)}</select><Button variant="outline" aria-label={t('storageWorkspaceScan')} disabled={!available || state.scanning || !workspaces.some(workspace => workspace.id === state.workspaceId)} onClick={() => { void controller.scanStorage('workspace'); }}>{t('storageScan')}</Button></div>
       </div>
     </div>
     {state.scanning && <div className="dad-storage-scanning"><span className="dad-storage-scope" role="status"><span className="dad-scan-indicator" aria-hidden="true" />{t('storageScanning')}</span><Button size="sm" variant="ghost" onClick={controller.cancelStorage}>{t('storageCancel')}</Button></div>}

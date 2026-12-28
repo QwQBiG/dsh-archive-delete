@@ -54,7 +54,7 @@ export interface PreviewItem {
 export interface Preview { id: string; action: Action; items: PreviewItem[]; expiresAt: number }
 export interface DataIssue { scope: 'archive' | 'trash'; id?: string; code: string; message: string }
 export interface Overview { support: SupportStatus; archived: ArchivedSession[]; trash: TrashEntry[]; recentResults: BatchResult[]; storageWorkspaces?: StorageWorkspace[]; issues?: DataIssue[]; purgeHistory?: PurgeHistoryEntry[] }
-export interface StorageWorkspace { id: string; title: string }
+export interface StorageWorkspace { id: string; title: string; mainDirectoryOnly?: boolean }
 export interface StorageOverview extends UsageScanResult {
   scope: 'host' | 'workspace';
   workspaces: StorageWorkspace[];

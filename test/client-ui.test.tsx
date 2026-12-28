@@ -81,7 +81,7 @@ test('pending menu targets give the matching row the dialog focus marker and kee
 });
 
 test('storage tab has three keyboard-addressable tabs, explicit scan controls and no archive mutation buttons', async () => {
-  const current = { ...overview, storageWorkspaces: storageResult().workspaces };
+  const current = { ...overview, storageWorkspaces: storageResult().workspaces.map(item => ({ ...item, mainDirectoryOnly: true })) };
   let scans = 0;
   const controller = new ArchiveClientController({ ...api, list: async () => current, storage: async () => { scans++; return storageResult(); } });
   await controller.open(); controller.setTab('storage');
@@ -93,7 +93,7 @@ test('storage tab has three keyboard-addressable tabs, explicit scan controls an
     assert.ok(html.includes(`aria-label="${t('storageHostScan')}"`));
     assert.ok(html.includes(`aria-label="${t('storageWorkspaceScan')}"`));
     assert.ok(html.includes(t('storageRefreshWorkspaces')));
-    assert.ok(html.includes('A sample project'));
+    assert.ok(html.includes(t('storageMainDirectory', { name: 'A sample project' })));
     assert.ok(html.includes(t('storageEmptyHint')));
     assert.match(html, /disabled=""[^>]*>[^<]*<\/button>/);
     assert.ok(!html.includes(t('moveSelected')));

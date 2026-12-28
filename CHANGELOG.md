@@ -4,7 +4,8 @@
 
 ## 0.0.12 (unreleased)
 
-- Support DSH Desktop `0.3.0-rc.5` on macOS and Windows.
+- Support DSH Desktop `0.3.0-rc.5` and `0.4.0-rc.1` on macOS and Windows.
+- Restore sessions to their original workspace by ID on DSH 0.4. Workspace scans label the main directory for multi-directory workspaces.
 - Keep npm and Git installs on their original source when Desktop can update them. Plugin details point to the native controls.
 - Recheck the release and reuse a verified tarball on retry. Retire stale upgrade notices on the first launch of a newer installed version.
 - Check Desktop’s pnpm entry before upgrading. Doctor now identifies broken junctions and runtimes from another Desktop build.

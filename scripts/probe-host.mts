@@ -7,7 +7,7 @@ import { createDshAdapter, type HostContext } from '../src/dsh-adapter.js';
 import { isSupportedDshVersion, SUPPORTED_DSH_VERSIONS } from '../src/contracts.js';
 import { readHostManifest } from '../src/host-manifest.js';
 import { PLUGIN_VERSION } from '../src/version.js';
-import { idleReleaseStructurePassed } from '../src/host-diagnostics.js';
+import { IDLE_RELEASE_REFUSALS, idleReleaseStructurePassed, type IdleReleaseDiagnostics } from '../src/host-diagnostics.js';
 
 const help = `Usage: node --import tsx scripts/probe-host.mts --runtime ABSOLUTE_PATH
   --runtime PATH   Installed DSH runtime or @deepseek-ai/dsh package directory
@@ -27,12 +27,39 @@ Exit 1: structural refusal or unverified version/platform; 2: setup failure.
 退出码 0：结构、支持版本与平台检查通过（会话所有者未验证）；1：探测拒绝或版本/平台未验证；2：用法或初始化错误。
 `;
 
+type ProbeStage = 'usage' | 'runtime-manifest' | 'runtime-import' | 'runtime-bootstrap' | 'runtime-probe' | 'runtime-cleanup';
+type ProbeReport = Record<string, unknown> & {
+  ok: boolean;
+  capabilities?: { supported: boolean; reasonCode?: string };
+  idleRelease?: IdleReleaseDiagnostics;
+  error?: { code: 'probe-usage' | 'probe-bootstrap' | 'probe-cleanup'; stage: ProbeStage; message: string };
+};
+
+const capabilityCodes = new Set(['host-platform', 'host-version', 'session-backend', 'session-services', 'workspace-services', 'projection-services']);
+
+/** CI redirects stdout to an artifact. Keep the annotation limited to probe stages and known refusal codes. */
+export function probeFailure(report: ProbeReport): string | undefined {
+  if (report.ok) return;
+  const { error, capabilities, idleRelease } = report;
+  if (error) return `stage=${error.stage} reasonCode=${error.code}`;
+  const fields = ['stage=runtime-probe'];
+  if (capabilities && !capabilities.supported) {
+    const code = capabilities.reasonCode;
+    fields.push(`capabilities.reasonCode=${code && capabilityCodes.has(code) ? code : 'unavailable'}`);
+  }
+  if (idleRelease && !idleReleaseStructurePassed(idleRelease)) {
+    const code = idleRelease.reasonCode ?? idleRelease.checks.find(check => check.status === 'fail')?.code;
+    fields.push(`idleRelease.reasonCode=${code && Object.hasOwn(IDLE_RELEASE_REFUSALS, code) ? code : 'incomplete'}`);
+  }
+  return fields.join(' ');
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args.length === 1 && ['--help', '-h'].includes(args[0]!)) { process.stdout.write(help); return; }
-  let stage = 'usage'; let directory: string | undefined;
+  let stage: ProbeStage = 'usage'; let directory: string | undefined;
   let closeDomains: (() => Promise<void>) | undefined; let closeBackend: (() => Promise<void>) | undefined;
-  let report: Record<string, unknown> | undefined;
+  let report: ProbeReport | undefined;
   try {
     let runtime = process.env.DSH_RUNTIME_ROOT?.trim();
     if (args.length) {
@@ -121,7 +148,11 @@ async function main(): Promise<void> {
         error: { code: 'probe-cleanup', stage: 'runtime-cleanup', message: 'Temporary probe resources could not be fully closed.' } };
       process.exitCode = 2;
     }
-    if (report) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+    if (report) {
+      process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+      const failure = process.env.GITHUB_ACTIONS === 'true' && probeFailure(report);
+      if (failure) process.stderr.write(`::error title=DSH Desktop probe::${failure}\n`);
+    }
   }
 }
-await main();
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) await main();

@@ -6,6 +6,8 @@
 
 On macOS with DSH `0.3.0-rc.4`, an isolated profile installed an older version by name from a loopback registry and upgraded through the native manager. Desktop could still check the registry after the upgrade. The plugin made no GitHub request. The conversation log in trash was byte-identical after upgrade and uninstall.
 
+On DSH `0.4.0-rc.1`, move a session to trash, then give two workspaces the same main directory. After restore, verify the session is archived and belongs only to its original workspace. Check that host scans exclude all registered directories and workspace scans use the current main directory.
+
 See the [CI matrix](https://github.com/QwQBiG/dsh-archive-delete/actions/workflows/ci.yml) for each Windows and macOS host. Temporary directories simulate missing runtimes, older builds and broken links.
 
 ## 0.0.6
