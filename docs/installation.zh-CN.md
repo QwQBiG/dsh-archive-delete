@@ -10,7 +10,7 @@
 @qwqbig/dsh-archive-delete
 ```
 
-v0.0.11 适用于 macOS 和 Windows 上的 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4**，使用 JSONL 存储。DSH **0.3.0-rc.5** 和 **0.4.0-rc.1** 需要 v0.0.12 或更高的兼容版本。可在 [npm 版本页](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)核对发布情况。锁定桌面端版本时，可以指定插件版本，例如 `@qwqbig/dsh-archive-delete@0.0.11`。
+v0.0.12 适用于 macOS 和 Windows 上的 DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-rc.1**，使用 JSONL 存储。锁定桌面端版本时，可在 [npm 版本页](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions)核对插件版本，按完整包名安装，例如 `@qwqbig/dsh-archive-delete@0.0.12`。
 
 桌面端通常使用 `desktop`，Web 使用 `web`，各自加载所在 profile 的插件。数据存放在 `DSH_HOME` 下。若提示重启，macOS 按 **⌘Q**，Windows 从系统托盘选择 **退出**，然后重新打开 DSH。
 
@@ -51,13 +51,13 @@ DSH 扫描覆盖宿主配置的存储位置，并排除已登记的项目目录�
 
 **继续用压缩包。** 打开插件详情，选择 **检查更新 → 查看并升级**，核对版本后确认。插件会每天检查 GitHub。连接失败后可在一分钟后手动重试，自动重试至少间隔一小时。遇到限流时，按 **详情** 中的时间重试。再次确认同一版本时，插件会重新核对发行信息，复用大小和校验值都匹配的缓存包。
 
-也可以从[发行页](https://github.com/QwQBiG/dsh-archive-delete/releases)复制兼容版本的 `.tgz` 链接，粘贴到 **添加插件**。例如 v0.0.11 的地址是
+也可以从[发行页](https://github.com/QwQBiG/dsh-archive-delete/releases)复制兼容版本的 `.tgz` 链接，粘贴到 **添加插件**。例如 v0.0.12 的地址是
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.12/qwqbig-dsh-archive-delete-0.0.12.tgz
 ```
 
-GitHub 连接超时时可用 [npm 的 v0.0.11 压缩包](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz)。两种压缩包链接都固定到单个版本，DSH 的 **版本** 入口只对按包名安装且由宿主管理的插件显示。
+GitHub 连接超时时可用 [npm 的 v0.0.12 压缩包](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.12.tgz)。两种压缩包链接都固定到单个版本，DSH 的 **版本** 入口只对按包名安装且由宿主管理的插件显示。
 
 ### 查看安装状态
 
@@ -153,15 +153,15 @@ dsh plugin --profile desktop remove @qwqbig/dsh-archive-delete
 
 ## 下载校验
 
-需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz.sha256) 保存在安装包旁边，再执行：
+需要校验下载包时，将配套的 [SHA-256 文件](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.12/qwqbig-dsh-archive-delete-0.0.12.tgz.sha256) 保存在安装包旁边，再执行：
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.12.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.11.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.12.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.12.tgz.sha256
 ```
 
 ## 排错
