@@ -2,7 +2,7 @@
 
 简体中文 · [English](CHANGELOG.md)
 
-## 0.0.12（未发布）
+## 0.0.12
 
 - 支持 macOS 和 Windows 上的 DSH Desktop `0.3.0-rc.5` 和 `0.4.0-rc.1`。
 - 在 DSH 0.4 中按工作区 ID 恢复会话。扫描多目录工作区时，界面会标明扫描范围是主目录。

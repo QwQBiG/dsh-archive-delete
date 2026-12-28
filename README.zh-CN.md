@@ -14,8 +14,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.11">
-    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=0.0.11" alt="在 DSH 桌面端将两条会话移入回收站、恢复两条会话，并扫描工作区存储" width="900">
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.12">
+    <img src="https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/demo-zh.gif?view=0.0.12" alt="在 DSH 桌面端将两条会话移入回收站、恢复两条会话，并扫描工作区存储" width="900">
   </picture>
 </p>
 
@@ -31,7 +31,7 @@
 
 **下次更新**　在插件页点 **刷新**，打开插件详情，在 **版本** 中选择 **更新到**。如果你用的是 `.tgz` 安装包，可以继续使用插件内的 **检查更新**，或[切换到 npm](docs/installation.zh-CN.md#更新)。
 
-**兼容性**　macOS 和 Windows，JSONL 存储。v0.0.11 支持 DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1 和 0.3.0-rc.4。DSH 0.3.0-rc.5 和 0.4.0-rc.1 需要 v0.0.12 或更高的兼容版本。安装前请核对[已发布版本](https://github.com/QwQBiG/dsh-archive-delete/releases/latest)。
+**兼容性**　v0.0.12 支持 macOS 和 Windows 上使用 JSONL 存储的 DSH Desktop 0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.3、0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.4、0.3.0-rc.5 和 0.4.0-rc.1。
 
 [升级后插件被停用，或找不到 pnpm.mjs](docs/installation.zh-CN.md#升级-dsh-桌面端后)
 
@@ -48,19 +48,19 @@
 
 **归档会话菜单**
 
-![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=0.0.11)
+![归档会话菜单中「移入回收站」旁的垃圾桶图标](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archive-menu.png?view=0.0.12)
 
 **已归档**
 
-![已勾选两条归档会话，底栏显示数量和估算大小](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.11)
+![已勾选两条归档会话，底栏显示数量和估算大小](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-archives.png?view=0.0.12)
 
 **回收站**
 
-![回收站中已选中的两条会话、实测总大小和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=0.0.11)
+![回收站中已选中的两条会话、实测总大小和恢复按钮](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-trash.png?view=0.0.12)
 
 **工作区存储**
 
-![工作区扫描总量，以及占用最大的三个目录、大小和占比](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=0.0.11)
+![工作区扫描总量，以及占用最大的三个目录、大小和占比](https://raw.githubusercontent.com/QwQBiG/dsh-archive-delete/main/assets/screenshots/zh-storage.png?view=0.0.12)
 
 </details>
 

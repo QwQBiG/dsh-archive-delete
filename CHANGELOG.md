@@ -2,7 +2,7 @@
 
 [简体中文](CHANGELOG.zh-CN.md) · English
 
-## 0.0.12 (unreleased)
+## 0.0.12
 
 - Support DSH Desktop `0.3.0-rc.5` and `0.4.0-rc.1` on macOS and Windows.
 - Restore sessions to their original workspace by ID on DSH 0.4. Workspace scans label the main directory for multi-directory workspaces.

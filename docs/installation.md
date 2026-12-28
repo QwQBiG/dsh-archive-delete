@@ -10,7 +10,7 @@ In **Plugins → Add plugin**, enter the package name. Choose **Enable now** aft
 @qwqbig/dsh-archive-delete
 ```
 
-v0.0.11 supports DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4** on macOS and Windows with JSONL storage. DSH **0.3.0-rc.5** and **0.4.0-rc.1** require v0.0.12 or a later compatible build. Check [published versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions). If you pin Desktop, you can select an exact plugin version such as `@qwqbig/dsh-archive-delete@0.0.11`.
+v0.0.12 supports DSH Desktop **0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.3 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-rc.1** on macOS and Windows with JSONL storage. If you pin Desktop, check the [versions on npm](https://www.npmjs.com/package/@qwqbig/dsh-archive-delete?activeTab=versions) and install an exact version such as `@qwqbig/dsh-archive-delete@0.0.12`.
 
 Desktop normally uses the `desktop` profile and Web uses `web`. Each loads its own plugins. Data lives under `DSH_HOME`. If DSH asks for a restart, use **⌘Q** on macOS or **Quit** in the Windows tray, then reopen DSH.
 
@@ -51,13 +51,13 @@ Sizes use the logical length of each file. The overall total counts verified dup
 
 **Staying with tarballs.** Choose **Check → Review update** in plugin details and confirm the version. The plugin checks GitHub daily. After a connection error, manual retries open after one minute and automatic retries wait at least an hour. For rate limits, see **Details** for the retry time. A fresh confirmation rechecks release metadata and reuses a cached package if its size and checksum match.
 
-You can also paste a compatible `.tgz` URL from [Releases](https://github.com/QwQBiG/dsh-archive-delete/releases) into **Add plugin**. For example, v0.0.11 uses this URL.
+You can also paste a compatible `.tgz` URL from [Releases](https://github.com/QwQBiG/dsh-archive-delete/releases) into **Add plugin**. For example, v0.0.12 uses this URL.
 
 ```text
-https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz
+https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.12/qwqbig-dsh-archive-delete-0.0.12.tgz
 ```
 
-If GitHub times out, use the [v0.0.11 tarball on npm](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.11.tgz). Both links point to a single version. Desktop offers **Versions** for registry installations it manages.
+If GitHub times out, use the [v0.0.12 tarball on npm](https://registry.npmjs.org/@qwqbig/dsh-archive-delete/-/dsh-archive-delete-0.0.12.tgz). Both links point to a single version. Desktop offers **Versions** for registry installations it manages.
 
 ### Installation status
 
@@ -153,15 +153,15 @@ Remove this package's entry from the same profile's `dsh.profile.bundles` if it 
 
 ## Download checksum
 
-To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.11/qwqbig-dsh-archive-delete-0.0.11.tgz.sha256) beside a downloaded package:
+To verify a downloaded package, save the matching [SHA-256 file](https://github.com/QwQBiG/dsh-archive-delete/releases/download/v0.0.12/qwqbig-dsh-archive-delete-0.0.12.tgz.sha256) beside a downloaded package:
 
 ```sh
-shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
+shasum -a 256 -c qwqbig-dsh-archive-delete-0.0.12.tgz.sha256
 ```
 
 ```powershell
-Get-FileHash .\qwqbig-dsh-archive-delete-0.0.11.tgz -Algorithm SHA256
-Get-Content .\qwqbig-dsh-archive-delete-0.0.11.tgz.sha256
+Get-FileHash .\qwqbig-dsh-archive-delete-0.0.12.tgz -Algorithm SHA256
+Get-Content .\qwqbig-dsh-archive-delete-0.0.12.tgz.sha256
 ```
 
 ## Troubleshooting
